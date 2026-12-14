@@ -392,9 +392,9 @@ window.FRUXA_NLE = {
       const left = (t.start / this.totalSec) * 100;
       const width = Math.max(18, (t.dur / this.totalSec) * 100);
       const bg = t.type === "cam" ? "linear-gradient(90deg,#d97706,#f59e0b)" : (t.type === "vid" ? "linear-gradient(90deg,#059669,#10b981)" : "linear-gradient(90deg,#1d4ed8,#3b82f6)");
-      const bdr = i === this.selIdx ? "2px solid #fde047" : "1px solid rgba(255,255,255,.25)";
-      html += `<div style="height:25px;position:relative;margin-bottom:4px">
-        <div class="clip-bar" onclick="FRUXA_NLE.selectLayer(${i})" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:2px 8px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:pointer">
+      const bdr = i === this.selIdx ? "2.5px solid #fde047" : "1px solid rgba(255,255,255,.25)";
+      html += `<div style="height:26px;position:relative;margin-bottom:4px">
+        <div class="clip-bar" onclick="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" ontouchstart="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 8px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:pointer;z-index:2">
           ${t.label}
         </div>
       </div>`;
