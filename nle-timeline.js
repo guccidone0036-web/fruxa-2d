@@ -28,35 +28,38 @@ window.FRUXA_NLE = {
     this.renderTracks();
     this.drawStage();
   },
+  decodePsdToImg: async function (file) {
+    const u8 = new Uint8Array(await file.arrayBuffer());
+    const img = new Image();
+    for (let i = 0; i < u8.length - 4; i++) {
+      if (u8[i] === 0xFF && u8[i+1] === 0xD8 && u8[i+2] === 0xFF) {
+        for (let j = i + 4; j < u8.length - 2; j++) {
+          if (u8[j] === 0xFF && u8[j+1] === 0xD9) {
+            img.src = URL.createObjectURL(new Blob([u8.slice(i, j + 2)], { type: "image/jpeg" }));
+            await new Promise(r => { img.onload = r; img.onerror = r; });
+            if (img.width > 10) return img;
+          }
+        }
+      }
+    }
+    const c = document.createElement("canvas"); c.width = 480; c.height = 480;
+    const x = c.getContext("2d"); x.fillStyle = "#1e3a8a"; x.fillRect(0, 0, 480, 480);
+    x.fillStyle = "#fff"; x.font = "bold 28px system-ui"; x.textAlign = "center";
+    x.fillText(file.name.slice(0, 18), 240, 250);
+    img.src = c.toDataURL();
+    await new Promise(r => { img.onload = r; });
+    return img;
+  },
   addImageMedia: async function (inp) {
     const files = Array.from(inp.files || []);
     for (const f of files) {
-      let img = new Image();
-      if (/\.psd$/i.test(f.name)) {
-        const u8 = new Uint8Array(await f.arrayBuffer());
-        let found = false;
-        for (let i = 0; i < u8.length - 4; i++) {
-          if (u8[i] === 0xFF && u8[i+1] === 0xD8 && u8[i+2] === 0xFF) {
-            for (let j = i + 4; j < u8.length - 2; j++) {
-              if (u8[j] === 0xFF && u8[j+1] === 0xD9) {
-                img.src = URL.createObjectURL(new Blob([u8.slice(i, j + 2)], { type: "image/jpeg" }));
-                found = true; break;
-              }
-            }
-            if (found) break;
-          }
-        }
-        if (!found) {
-          const c = document.createElement("canvas"); c.width = 400; c.height = 400;
-          const x = c.getContext("2d"); x.fillStyle = "#1e3a8a"; x.fillRect(0, 0, 400, 400);
-          x.fillStyle = "#fff"; x.font = "bold 26px system-ui"; x.textAlign = "center";
-          x.fillText(f.name.slice(0, 16), 200, 210);
-          img.src = c.toDataURL();
-        }
-      } else {
+      let img;
+      if (/\.psd$/i.test(f.name)) img = await this.decodePsdToImg(f);
+      else {
+        img = new Image();
         img.src = URL.createObjectURL(f);
+        await new Promise(r => { img.onload = r; img.onerror = r; });
       }
-      await new Promise(r => { img.onload = r; img.onerror = r; });
       this.imagesLib.push({ name: f.name, img });
     }
     this.renderMediaLists();
@@ -102,14 +105,22 @@ window.FRUXA_NLE = {
       id: "trk_" + Date.now() + Math.random(),
       type, label, item,
       start: +this.curSec.toFixed(1),
-      dur, x: 960, y: 560, scale: 1, rot: 0, tilt: 0, opacity: 1, keyframes: {}
+      dur, x: 960, y: 540, scale: 1, rot: 0, tilt: 0, opacity: 1, keyframes: {}
     });
     this.selIdx = this.tracks.length - 1;
     this.totalSec = Math.max(this.totalSec, Math.ceil(this.curSec + dur + 2));
+    if (type === "vid" && item && item.vid) {
+      item.vid.currentTime = 0.05;
+      item.vid.onseeked = () => this.drawStage();
+    }
     this.renderTracks();
     this.drawStage();
   },
-  addCameraShot: function () { this.addClip("cam", "3D Camera", -1); },
+  addCameraShot: function () {
+    this.addClip("cam", "3D Camera", -1);
+    const cp = document.getElementById("camPanel");
+    if (cp) cp.style.display = "block";
+  },
   nudge: function (dx, dy) {
     const t = this.tracks[this.selIdx];
     if (!t) return;
@@ -144,15 +155,28 @@ window.FRUXA_NLE = {
     this.totalSec = Math.max(this.totalSec, Math.ceil(t.start + t.dur + 2));
     this.renderTracks(); this.drawStage();
   },
-  replaceSelected: function (inp) {
-    const t = this.tracks[this.selIdx], f = inp.files[0];
-    if (!t || !f) return;
-    const img = new Image();
-    img.src = URL.createObjectURL(f);
-    img.onload = () => {
+  replaceSelected: async function (inp) {
+    if (this.selIdx < 0 && this.tracks.length) this.selIdx = this.tracks.length - 1;
+    const t = this.tracks[this.selIdx];
+    const f = inp.files[0];
+    if (!t || !f) return alert("Pehle timeline par koi layer select karein!");
+    if (/\.(mp4|webm|mov)$/i.test(f.name)) {
+      const vid = document.createElement("video");
+      vid.src = URL.createObjectURL(f); vid.muted = true; vid.playsInline = true;
+      vid.onloadedmetadata = () => {
+        t.type = "vid"; t.label = f.name; t.item = { name: f.name, vid, dur: vid.duration || 5 };
+        vid.currentTime = 0.05; vid.onseeked = () => { this.renderTracks(); this.drawStage(); };
+      };
+    } else {
+      const img = /\.psd$/i.test(f.name) ? await this.decodePsdToImg(f) : new Image();
+      if (!/\.psd$/i.test(f.name)) {
+        img.src = URL.createObjectURL(f);
+        await new Promise(r => { img.onload = r; img.onerror = r; });
+      }
       t.type = "img"; t.label = f.name; t.item = { name: f.name, img };
       this.renderTracks(); this.drawStage();
-    };
+    }
+    inp.value = "";
   },
   addKeyframe: function () {
     const t = this.tracks[this.selIdx];
@@ -176,7 +200,8 @@ window.FRUXA_NLE = {
     this.selIdx = this.tracks.length - 1;
     this.renderTracks(); this.drawStage();
   },
-    scrubEvent: function (e) {
+  scrubEvent: function (e) {
+    if (e.target && e.target.closest && e.target.closest(".clip-bar")) return;
     const box = document.getElementById("nleTracks");
     if (!box) return;
     const r = box.getBoundingClientRect();
@@ -252,7 +277,7 @@ window.FRUXA_NLE = {
     if (camTrack) {
       const cp = this.getInterp(camTrack, f);
       const tiltRad = (cp.tilt || 0) * Math.PI / 180;
-      c.translate(960 + (960 - cp.x), 540 + (560 - cp.y));
+      c.translate(960 + (960 - cp.x), 540 + (540 - cp.y));
       c.transform(1, Math.sin(tiltRad) * 0.25, Math.sin(tiltRad) * 0.25, Math.cos(tiltRad), 0, 0);
       c.scale(cp.scale || 1, cp.scale || 1);
       c.rotate((cp.rot || 0) * Math.PI / 180);
@@ -267,24 +292,28 @@ window.FRUXA_NLE = {
       c.globalAlpha = p.opacity != null ? p.opacity : 1;
       if (t.type === "char" && t.item && t.item.rig) {
         FRUXA_RIG.drawRig(c, t.item.rig, t.item.action, localF, p.x, p.y, p.scale, p.rot, p.opacity);
-      } else if ((t.type === "char" || t.type === "img") && t.item && t.item.img) {
+      } else if ((t.type === "char" || t.type === "img") && t.item) {
+        const framesArr = t.item.animFrames && t.item.animFrames.length ? t.item.animFrames : (t.item.img ? [t.item.img] : []);
+        const curImg = framesArr.length ? framesArr[Math.floor(localF / 3) % framesArr.length] : null;
+        if (curImg && curImg.complete && curImg.naturalWidth > 0) {
+          c.translate(p.x, p.y);
+          c.rotate((p.rot || 0) * Math.PI / 180);
+          c.scale(p.scale || 1, p.scale || 1);
+          const iw = Math.min(920, curImg.naturalWidth || 360);
+          const ih = (curImg.naturalHeight || 360) * (iw / (curImg.naturalWidth || 360));
+          c.drawImage(curImg, -iw / 2, -ih / 2, iw, ih);
+        }
+      } else if (t.type === "vid" && t.item && t.item.vid) {
         c.translate(p.x, p.y);
         c.rotate((p.rot || 0) * Math.PI / 180);
         c.scale(p.scale || 1, p.scale || 1);
-        const iw = Math.min(900, t.item.img.width || 320);
-        const ih = (t.item.img.height || 320) * (iw / (t.item.img.width || 320));
-        c.drawImage(t.item.img, -iw / 2, -ih / 2, iw, ih);
-      } else if (t.type === "vid" && t.item && t.item.vid && t.item.vid.readyState >= 2) {
-        c.translate(p.x, p.y);
-        c.rotate((p.rot || 0) * Math.PI / 180);
-        c.scale(p.scale || 1, p.scale || 1);
-        c.drawImage(t.item.vid, -480, -270, 960, 540);
+        if (t.item.vid.readyState >= 2) c.drawImage(t.item.vid, -640, -360, 1280, 720);
       }
       c.restore();
       if (idx === this.selIdx && !this.playing && w === 1920) {
         c.save();
         c.strokeStyle = "#38bdf8"; c.lineWidth = 4;
-        c.strokeRect(p.x - 140 * p.scale, p.y - 140 * p.scale, 280 * p.scale, 280 * p.scale);
+        c.strokeRect(p.x - 160 * p.scale, p.y - 160 * p.scale, 320 * p.scale, 320 * p.scale);
         c.restore();
       }
     });
@@ -294,22 +323,30 @@ window.FRUXA_NLE = {
     const cvs = document.getElementById("stage");
     if (cvs) this.drawStageTo(cvs.getContext("2d"), 1920, 1080, this.curSec);
   },
+  selectLayer: function (i) {
+    this.selIdx = i;
+    const t = this.tracks[i];
+    const cp = document.getElementById("camPanel");
+    if (cp) cp.style.display = (t && t.type === "cam") ? "block" : "none";
+    this.renderTracks();
+    this.drawStage();
+  },
   renderTracks: function () {
     const box = document.getElementById("nleTracks");
     if (!box) return;
     const pct = (this.curSec / this.totalSec) * 100;
-    let html = `<div style="position:relative;min-height:110px;padding:4px 0">
+    let html = `<div style="position:relative;min-height:112px;padding:4px 0">
       <div style="position:absolute;top:0;bottom:0;left:${pct}%;width:2.5px;background:#ef4444;z-index:5;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
     if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
       html += `<div style="height:23px;background:linear-gradient(90deg,#7c3aed,#a855f7);border-radius:8px;margin-bottom:4px;padding:2px 8px;font-size:10px;font-weight:700;display:flex;align-items:center">🎵 Voice/Music Track</div>`;
     }
     this.tracks.forEach((t, i) => {
       const left = (t.start / this.totalSec) * 100;
-      const width = Math.max(14, (t.dur / this.totalSec) * 100);
+      const width = Math.max(16, (t.dur / this.totalSec) * 100);
       const bg = t.type === "cam" ? "linear-gradient(90deg,#d97706,#f59e0b)" : (t.type === "vid" ? "linear-gradient(90deg,#059669,#10b981)" : "linear-gradient(90deg,#1d4ed8,#3b82f6)");
       const bdr = i === this.selIdx ? "2px solid #fde047" : "1px solid rgba(255,255,255,.25)";
-      html += `<div onclick="event.stopPropagation();FRUXA_NLE.selIdx=${i};FRUXA_NLE.renderTracks();FRUXA_NLE.drawStage()" style="height:25px;position:relative;margin-bottom:4px">
-        <div style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:2px 8px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:pointer">
+      html += `<div style="height:26px;position:relative;margin-bottom:4px">
+        <div class="clip-bar" onclick="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" ontouchstart="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 8px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:pointer">
           ${t.label}
         </div>
       </div>`;
@@ -318,4 +355,4 @@ window.FRUXA_NLE = {
     box.innerHTML = html;
   }
 };
-  
+                                                                                       
