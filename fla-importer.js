@@ -10,50 +10,109 @@ window.FRUXA_FLA = {
       document.head.appendChild(s);
     });
   },
-  renderVectorFromXml: function (xml, title) {
-    const c = document.createElement("canvas");
-    c.width = 360; c.height = 360;
-    const ctx = c.getContext("2d");
-    const fills = {};
-    for (const m of xml.matchAll(/<FillStyle index="(\d+)">[\s\S]*?color="(#[0-9a-fA-F]{6})"/g)) {
-      fills[m[1]] = m[2];
+  decodeFlaEdges: function (edgeStr, ctx) {
+    const tokens = edgeStr.replace(/[!|\/\[\]#()]/g, " $& ").trim().split(/\s+/);
+    let x = 0, y = 0;
+    const parseVal = (v) => {
+      if (!v) return 0;
+      if (v.startsWith("#")) {
+        const hex = v.slice(1).replace(/\./g, "");
+        const n = parseInt(hex, 16);
+        return (n & 0x800000 ? n - 0x1000000 : n) / 256;
+      }
+      return parseFloat(v) || 0;
+    };
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t === "!") {
+        x = parseVal(tokens[++i]);
+        y = parseVal(tokens[++i]);
+        ctx.moveTo(x, y);
+      } else if (t === "|" || t === "/") {
+        x = parseVal(tokens[++i]);
+        y = parseVal(tokens[++i]);
+        ctx.lineTo(x, y);
+      } else if (t === "[" || t === "(") {
+        const cx = parseVal(tokens[++i]);
+        const cy = parseVal(tokens[++i]);
+        x = parseVal(tokens[++i]);
+        y = parseVal(tokens[++i]);
+        ctx.quadraticCurveTo(cx, cy, x, y);
+      }
     }
-    const edgeMatches = [...xml.matchAll(/edges="([^"]+)"/g)];
-    let drew = false;
-    if (edgeMatches.length) {
-      ctx.save();
-      ctx.translate(180, 180);
-      ctx.scale(0.035, 0.035);
-      edgeMatches.slice(0, 120).forEach((em, idx) => {
-        const nums = em[1].match(/-?\d+/g);
-        if (nums && nums.length >= 4) {
-          ctx.strokeStyle = Object.values(fills)[idx % Math.max(1, Object.keys(fills).length)] || "#38bdf8";
-          ctx.lineWidth = 45;
+  },
+  renderVectorFrames: function (xml, title, imgs) {
+    const fills = {};
+    for (const m of xml.matchAll(/<FillStyle index="(\d+)">[\s\S]*?(?:color="(#[0-9a-fA-F]{6})"|bitmapPath="([^"]+)")/g)) {
+      fills[m[1]] = { color: m[2] || "#38bdf8", bmp: m[3] || null };
+    }
+    const strokes = {};
+    for (const m of xml.matchAll(/<StrokeStyle index="(\d+)">[\s\S]*?color="(#[0-9a-fA-F]{6})"/g)) {
+      strokes[m[1]] = m[2];
+    }
+    const frameBlocks = [...xml.matchAll(/<DOMFrame\b[^>]*>([\s\S]*?)<\/DOMFrame>/g)];
+    const sourceBlocks = frameBlocks.length ? frameBlocks.map(b => b[1]) : [xml];
+    const framesOut = [];
+    sourceBlocks.slice(0, 36).forEach((blk) => {
+      const c = document.createElement("canvas");
+      c.width = 480; c.height = 480;
+      const ctx = c.getContext("2d");
+      const edges = [...blk.matchAll(/<Edge\b([^>]*)\/>/g)];
+      let drew = false;
+      if (edges.length) {
+        let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+        edges.forEach(em => {
+          const nums = (em[1].match(/edges="([^"]+)"/)?.[1] || "").match(/-?\d+(\.\d+)?/g);
+          if (nums) {
+            for (let k = 0; k < nums.length - 1; k += 2) {
+              const vx = +nums[k], vy = +nums[k + 1];
+              if (Math.abs(vx) < 200000 && Math.abs(vy) < 200000) {
+                if (vx < minX) minX = vx; if (vx > maxX) maxX = vx;
+                if (vy < minY) minY = vy; if (vy > maxY) maxY = vy;
+              }
+            }
+          }
+        });
+        const span = Math.max(100, maxX - minX, maxY - minY);
+        const sc = 380 / span;
+        ctx.save();
+        ctx.translate(240 - ((minX + maxX) / 2) * sc, 240 - ((minY + maxY) / 2) * sc);
+        ctx.scale(sc, sc);
+        edges.forEach(em => {
+          const attr = em[1];
+          const f0 = attr.match(/fillStyle0="(\d+)"/)?.[1];
+          const f1 = attr.match(/fillStyle1="(\d+)"/)?.[1];
+          const s1 = attr.match(/strokeStyle="(\d+)"/)?.[1];
+          const ed = attr.match(/edges="([^"]+)"/)?.[1];
+          if (!ed) return;
           ctx.beginPath();
-          ctx.moveTo(+nums[0], +nums[1]);
-          for (let i = 2; i < nums.length - 1; i += 2) ctx.lineTo(+nums[i], +nums[i + 1]);
+          this.decodeFlaEdges(ed, ctx);
+          const fObj = fills[f1] || fills[f0];
+          if (fObj) {
+            ctx.fillStyle = fObj.color;
+            ctx.fill();
+          }
+          ctx.strokeStyle = strokes[s1] || (fObj ? fObj.color : "#38bdf8");
+          ctx.lineWidth = Math.max(1.5 / sc, 2);
           ctx.stroke();
           drew = true;
-        }
-      });
-      ctx.restore();
-    }
-    if (!drew) {
-      const cols = Object.values(fills);
-      ctx.fillStyle = cols[0] || "#38bdf8";
-      ctx.beginPath(); ctx.arc(180, 125, 58, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = cols[1] || "#8b5cf6";
-      ctx.beginPath(); ctx.roundRect(122, 188, 116, 110, 24); ctx.fill();
-    }
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = "bold 20px system-ui";
-    ctx.textAlign = "center";
-    ctx.fillText(title.slice(0, 15), 180, 342);
-    const img = new Image();
-    img.src = c.toDataURL("image/png");
-    return img;
+        });
+        ctx.restore();
+      }
+      if (!drew && imgs && Object.values(imgs)[0]) {
+        const im = Object.values(imgs)[0];
+        ctx.drawImage(im, 40, 40, 400, 400);
+        drew = true;
+      }
+      if (drew) {
+        const im = new Image();
+        im.src = c.toDataURL("image/png");
+        framesOut.push(im);
+      }
+    });
+    return framesOut;
   },
-  extractBinary: async function (ab, fname) {
+    extractBinary: async function (ab, fname) {
     const u8 = new Uint8Array(ab);
     const out = [];
     for (let i = 0; i < u8.length - 8; i++) {
@@ -63,7 +122,7 @@ window.FRUXA_FLA = {
             const img = new Image();
             img.src = URL.createObjectURL(new Blob([u8.slice(i, j + 8)], { type: "image/png" }));
             await new Promise(r => { img.onload = r; img.onerror = r; });
-            if (img.width > 12) out.push({ name: `${fname.replace(/\.fla$/i,"")}_${out.length+1}`, frames: 72, img });
+            if (img.width > 12) out.push({ name: `${fname.replace(/\.fla$/i,"")}_${out.length+1}`, frames: 72, img, animFrames: [img] });
             i = j + 8; break;
           }
         }
@@ -73,7 +132,7 @@ window.FRUXA_FLA = {
             const img = new Image();
             img.src = URL.createObjectURL(new Blob([u8.slice(i, j + 2)], { type: "image/jpeg" }));
             await new Promise(r => { img.onload = r; img.onerror = r; });
-            if (img.width > 12) out.push({ name: `${fname.replace(/\.fla$/i,"")}_${out.length+1}`, frames: 72, img });
+            if (img.width > 12) out.push({ name: `${fname.replace(/\.fla$/i,"")}_${out.length+1}`, frames: 72, img, animFrames: [img] });
             i = j + 2; break;
           }
         }
@@ -81,9 +140,11 @@ window.FRUXA_FLA = {
     }
     if (!out.length) {
       const txt = new TextDecoder("latin1").decode(u8);
-      const img = this.renderVectorFromXml(txt, fname.replace(/\.fla$/i, ""));
-      await new Promise(r => { img.onload = r; });
-      out.push({ name: fname.replace(/\.fla$/i, ""), frames: 96, img });
+      const vecFrames = this.renderVectorFrames(txt, fname.replace(/\.fla$/i, ""), {});
+      if (vecFrames.length) {
+        await new Promise(r => { vecFrames[0].onload = r; vecFrames[0].onerror = r; });
+        out.push({ name: fname.replace(/\.fla$/i, ""), frames: Math.max(48, vecFrames.length * 4), img: vecFrames[0], animFrames: vecFrames });
+      }
     }
     return out;
   },
@@ -91,7 +152,7 @@ window.FRUXA_FLA = {
     const files = Array.from(inp.files || []);
     if (!files.length) return;
     const st = document.getElementById("flaStat");
-    if (st) st.textContent = `⏳ Importing ${files.length} FLA file(s)...`;
+    if (st) st.textContent = `⏳ Reading ${files.length} FLA file(s)...`;
     for (const f of files) {
       const ab = await f.arrayBuffer();
       const h = new Uint8Array(ab.slice(0, 4));
@@ -119,18 +180,28 @@ window.FRUXA_FLA = {
               const fm = xml.match(/<DOMFrame\b/g);
               const fCount = fm ? fm.length : 60;
               const bm = xml.match(/bitmapItemName="([^"]+)"/);
-              let img = bm && imgs[bm[1]] ? imgs[bm[1]] : null;
-              if (!img) {
+              let mainImg = bm && imgs[bm[1]] ? imgs[bm[1]] : null;
+              let animFrames = mainImg ? [mainImg] : [];
+              if (!mainImg) {
                 const km = Object.keys(imgs).find(k => k.toLowerCase().includes(nm.toLowerCase().slice(0, 5)));
-                img = km ? imgs[km] : (Object.values(imgs)[0] || this.renderVectorFromXml(xml, nm));
-                if (!img.complete) await new Promise(r => { img.onload = r; });
+                if (km) { mainImg = imgs[km]; animFrames = [mainImg]; }
               }
-              this.library.push({ uid: Date.now() + Math.random(), name: nm, frames: fCount, img });
-              added++;
+              if (!mainImg) {
+                const vFrames = this.renderVectorFrames(xml, nm, imgs);
+                if (vFrames.length) {
+                  await new Promise(r => { vFrames[0].onload = r; vFrames[0].onerror = r; });
+                  mainImg = vFrames[0];
+                  animFrames = vFrames;
+                }
+              }
+              if (mainImg) {
+                this.library.push({ uid: Date.now() + Math.random(), name: nm, frames: fCount, img: mainImg, animFrames });
+                added++;
+              }
             }
           }
           if (!added) {
-            Object.keys(imgs).forEach(k => this.library.push({ uid: Date.now() + Math.random(), name: k.replace(/\.[^.]+$/, ""), frames: 72, img: imgs[k] }));
+            Object.keys(imgs).forEach(k => this.library.push({ uid: Date.now() + Math.random(), name: k.replace(/\.[^.]+$/, ""), frames: 72, img: imgs[k], animFrames: [imgs[k]] }));
           }
         } catch (e) {
           const items = await this.extractBinary(ab, f.name);
@@ -141,7 +212,7 @@ window.FRUXA_FLA = {
         items.forEach(it => this.library.push({ uid: Date.now() + Math.random(), ...it }));
       }
     }
-    if (st) st.textContent = `✅ Total ${this.library.length} FLA Characters in Folder`;
+    if (st) st.textContent = `✅ Total ${this.library.length} FLA Items in Folder`;
     this.renderLibrary();
   },
   delLib: function (idx) {
@@ -154,8 +225,8 @@ window.FRUXA_FLA = {
     box.innerHTML = this.library.map((c, i) => `
       <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:6px">
         <div onclick="FRUXA_NLE.addClip('char','${c.name.replace(/'/g,"")}',${i})" style="display:flex;align-items:center;gap:8px;flex:1;cursor:pointer">
-          ${c.img ? `<img src="${c.img.src}" style="width:30px;height:30px;object-fit:contain;border-radius:6px;background:#020617">` : "🎬"}
-          <div><b style="font-size:11px">${c.name}</b><div style="font-size:9.5px;color:#94a3b8">${(c.frames/24).toFixed(1)}s • Tap to Add</div></div>
+          ${c.img ? `<img src="${c.img.src}" style="width:32px;height:32px;object-fit:contain;border-radius:6px;background:#020617">` : "🎬"}
+          <div><b style="font-size:11px">${c.name}</b><div style="font-size:9.5px;color:#94a3b8">${(c.frames/24).toFixed(1)}s • ${c.animFrames?.length||1} poses</div></div>
         </div>
         <button class="btn btn-grn" onclick="FRUXA_NLE.addClip('char','${c.name.replace(/'/g,"")}',${i})">+ Add</button>
         <button class="btn btn-red" onclick="FRUXA_FLA.delLib(${i})">🗑️</button>
