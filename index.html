@@ -1,1 +1,69 @@
-
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fruxa 2D Studio</title>
+<link rel="stylesheet" href="/theme-2d.css">
+</head>
+<body>
+<div id="authBox" class="ov"><div class="md"><h3 style="margin:0 0 8px;color:#38bdf8">🔐 Fruxa 2D Studio</h3><p style="font-size:12px;color:#94a3b8;margin:0 0 16px">Surakshit entry ke liye apne asli Google Account se sign in karein</p><div id="g2dBtn" style="display:flex;justify-content:center"></div></div></div>
+<div class="topbar">
+  <div class="brand" onclick="FRUXA_2D_PLUG.promptPlug()" style="cursor:pointer">🎬 Fruxa <span>2D</span> Studio</div>
+  <div style="display:flex;gap:5px;flex-wrap:wrap">
+    <button class="btn" onclick="FRUXA_2D_UNDO.undo()">↩️ Undo</button>
+    <button class="btn" onclick="FRUXA_2D_UNDO.redo()">↪️ Redo</button>
+    <button class="btn btn-grn" onclick="FRUXA_2D_UNDO.saveLocal()">💾 Save</button>
+    <button class="btn btn-purp" onclick="FRUXA_2D_EXPORT.download8KFrame()">🖼️ 8K PNG</button>
+    <button class="btn btn-grn" onclick="FRUXA_2D_EXPORT.exportVideo(3840)">🎥 4K Video</button>
+    <button class="btn btn-red" onclick="FRUXA_2D_AUTH.logout()">🚪 Logout</button>
+  </div>
+</div>
+<div class="workspace">
+  <div class="toolbar">
+    <button class="tbtn act" title="Brush" onclick="FRUXA_2D_TOOLS.setTool('brush',this)">🖌️</button>
+    <button class="tbtn" title="Eraser" onclick="FRUXA_2D_TOOLS.setTool('eraser',this)">🧽</button>
+    <button class="tbtn" title="Rectangle" onclick="FRUXA_2D_TOOLS.setTool('rect',this)">⬜</button>
+    <button class="tbtn" title="Circle" onclick="FRUXA_2D_TOOLS.setTool('circle',this)">⚪</button>
+    <input type="color" value="#111827" onchange="FRUXA_2D_TOOLS.color=this.value" style="width:30px;height:30px;border:none;background:none;padding:0;cursor:pointer">
+    <button class="tbtn" title="Zoom In" onclick="FRUXA_2D_CANVAS.setZoom(0.2)">➕</button>
+    <button class="tbtn" title="Zoom Out" onclick="FRUXA_2D_CANVAS.setZoom(-0.2)">➖</button>
+  </div>
+  <div class="stage-wrap"><canvas id="stage" width="1920" height="1080"></canvas></div>
+  <div class="rpanel">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b>📚 Layers</b><button class="btn" onclick="FRUXA_2D_LAYERS.add()">+ Layer</button></div>
+    <div id="layerList"></div>
+    <hr style="border-color:#1e293b;width:100%">
+    <b>🎥 2D Camera</b>
+    <div style="display:flex;gap:4px"><button class="btn" onclick="FRUXA_2D_CAM.pan(-40,0)">⬅️</button><button class="btn" onclick="FRUXA_2D_CAM.pan(40,0)">➡️</button><button class="btn" onclick="FRUXA_2D_CAM.reset()">Reset</button></div>
+    <input id="camZoomSl" type="range" min="0.5" max="3" step="0.1" value="1" oninput="FRUXA_2D_CAM.setZoom(this.value)">
+    <hr style="border-color:#1e293b;width:100%">
+    <b>🎙️ Voice & Lip-Sync</b>
+    <label class="btn btn-purp" style="justify-content:center">Upload .WAV<input type="file" accept="audio/*" hidden onchange="FRUXA_2D_AUDIO.loadFile(this)"></label>
+    <div id="audioStat" style="color:#34d399;font-size:10px">No audio loaded</div>
+    <button class="btn btn-grn" onclick="FRUXA_2D_AUDIO.autoLipSync()">👄 Auto Lip-Sync</button>
+  </div>
+</div>
+<div class="timeline">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px">
+    <div style="display:flex;gap:5px;align-items:center">
+      <button id="playBtn" class="btn btn-grn" onclick="FRUXA_2D_TIMELINE.togglePlay()">▶ Play</button>
+      <button class="btn" onclick="FRUXA_2D_TIMELINE.insertKeyframe()">🔑 Keyframe</button>
+      <button class="btn btn-purp" onclick="FRUXA_2D_TWEEN.autoTween()">✨ Auto-Tween</button>
+      <button id="onionBtn" class="btn" onclick="FRUXA_2D_ONION.toggle()">🧅 Onion</button>
+      <button class="btn" onclick="FRUXA_2D_TIMELINE.addFrames(24)">+24 Frames</button>
+    </div>
+    <span id="frameInfo" style="font-size:11px;color:#38bdf8;font-weight:700">Frame: 1/48 (24 FPS)</span>
+  </div>
+  <div id="frameStrip" style="display:flex;gap:4px;overflow-x:auto;align-items:center;flex:1"></div>
+</div>
+<script src="/config.js"></script><script src="/auth.js"></script><script src="/canvas-core.js"></script><script src="/layers.js"></script><script src="/tools-draw.js"></script><script src="/timeline.js"></script><script src="/onion-skin.js"></script><script src="/tween-rig.js"></script><script src="/camera-2d.js"></script><script src="/audio-lipsync.js"></script><script src="/history-undo.js"></script><script src="/export-8k.js"></script><script src="/server-plug.js"></script>
+<script>
+FRUXA_2D_AUTH.init();
+FRUXA_2D_UNDO.loadLocal();
+FRUXA_2D_CANVAS.init();
+FRUXA_2D_TOOLS.init();
+FRUXA_2D_LAYERS.renderUI();
+FRUXA_2D_TIMELINE.renderUI();
+</script>
+</body>
+</html>
