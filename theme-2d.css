@@ -1,1 +1,20 @@
+*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;user-select:none}
+body{margin:0;background:#03050f;color:#f8fafc;overflow:hidden;height:100vh;display:flex;flex-direction:column}
+.topbar{height:48px;background:linear-gradient(90deg,#160d38,#0c1842,#140d36);border-bottom:1.5px solid #4f46e5;display:flex;align-items:center;justify-content:space-between;padding:0 10px;gap:6px}
+.brand{font-weight:800;font-size:14px;display:flex;align-items:center;gap:6px;color:#e0e7ff}
+.brand span{color:#38bdf8}
+.workspace{flex:1;display:flex;overflow:hidden;position:relative}
+.toolbar{width:46px;background:#070b1e;border-right:1.5px solid #1e293b;display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:7px;z-index:2}
+.tbtn{width:34px;height:34px;border-radius:10px;background:#0f172a;border:1px solid #334155;color:#cbd5e1;display:grid;place-items:center;cursor:pointer;font-size:14px}
+.tbtn.act{background:linear-gradient(135deg,#2563eb,#7c3aed);border-color:#93c5fd;color:#fff;box-shadow:0 0 12px rgba(99,102,241,.6)}
+.stage-wrap{flex:1;background:radial-gradient(circle,#0f172a 1px,#03050f 1px);background-size:20px 20px;display:grid;place-items:center;overflow:hidden;position:relative}
+canvas#stage{background:#ffffff;box-shadow:0 0 30px rgba(56,189,248,.25);border-radius:4px;touch-action:none}
+.rpanel{width:190px;background:#070b1e;border-left:1.5px solid #1e293b;display:flex;flex-direction:column;padding:8px;gap:8px;font-size:11px;overflow-y:auto}
+.timeline{height:115px;background:#060919;border-top:1.5px solid #38bdf8;display:flex;flex-direction:column;padding:6px 8px;gap:5px}
+.btn{border-radius:999px;padding:5px 11px;font-size:11px;font-weight:700;border:1px solid #38bdf8;background:#0c2d48;color:#e0f2fe;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.btn-purp{border-color:#c084fc;background:#3b1578;color:#f3e8ff}
+.btn-grn{border-color:#34d399;background:#064e3b;color:#d1fae5}
+.btn-red{border-color:#fb7185;background:#580c22;color:#ffe4e6}
+.ov{position:fixed;inset:0;background:rgba(2,4,12,.95);display:grid;place-items:center;z-index:20;padding:12px}
+.md{background:#090e26;border:1.5px solid #6366f1;border-radius:18px;padding:18px;max-width:380px;width:100%;text-align:center;box-shadow:0 0 30px rgba(99,102,241,.4)}
 
