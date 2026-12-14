@@ -10,6 +10,7 @@ window.FRUXA_NLE = {
   timer: null,
   bgImg: null,
   bgName: "None",
+  chromaCvs: document.createElement("canvas"),
   addBg: function (inp) {
     const f = inp.files[0];
     if (!f) return;
@@ -105,7 +106,7 @@ window.FRUXA_NLE = {
       id: "trk_" + Date.now() + Math.random(),
       type, label, item,
       start: +this.curSec.toFixed(1),
-      dur, x: 960, y: 540, scale: 1, rot: 0, tilt: 0, opacity: 1, keyframes: {}
+      dur, x: 960, y: 540, scale: 1, rot: 0, tilt: 0, chroma: "none", opacity: 1, keyframes: {}
     });
     this.selIdx = this.tracks.length - 1;
     this.totalSec = Math.max(this.totalSec, Math.ceil(this.curSec + dur + 2));
@@ -115,6 +116,47 @@ window.FRUXA_NLE = {
     }
     this.renderTracks();
     this.drawStage();
+  },
+  toggleChroma: function () {
+    const t = this.tracks[this.selIdx];
+    if (!t) return alert("Pehle koi video ya image layer select karein!");
+    const modes = ["none", "blue", "green"];
+    const next = modes[(modes.indexOf(t.chroma || "none") + 1) % 3];
+    t.chroma = next;
+    const btn = document.getElementById("chromaBtn");
+    if (btn) btn.textContent = next === "none" ? "🟩 Chroma" : (next === "blue" ? "🟦 Blue Off" : "🟩 Green Off");
+    this.drawStage();
+  },
+  applyChromaKey: function (sourceEl, w, h, mode) {
+    const cc = this.chromaCvs;
+    cc.width = w; cc.height = h;
+    const cx = cc.getContext("2d", { willReadFrequently: true });
+    cx.drawImage(sourceEl, 0, 0, w, h);
+    const id = cx.getImageData(0, 0, w, h);
+    const d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      if (mode === "blue" && b > 105 && b > r * 1.45 && b > g * 1.35) d[i + 3] = 0;
+      else if (mode === "green" && g > 105 && g > r * 1.4 && g > b * 1.35) d[i + 3] = 0;
+    }
+    cx.putImageData(id, 0, 0);
+    return cc;
+  },
+  stageTap: function (e) {
+    const cvs = document.getElementById("stage");
+    if (!cvs) return;
+    const r = cvs.getBoundingClientRect();
+    const t = e.touches ? e.touches[0] : e;
+    const sx = ((t.clientX - r.left) / r.width) * 1920;
+    const sy = ((t.clientY - r.top) / r.height) * 1080;
+    for (let i = this.tracks.length - 1; i >= 0; i--) {
+      const tr = this.tracks[i];
+      if (tr.type === "cam" || this.curSec < tr.start || this.curSec > tr.start + tr.dur) continue;
+      if (Math.abs(sx - tr.x) < 280 * (tr.scale || 1) && Math.abs(sy - tr.y) < 280 * (tr.scale || 1)) {
+        this.selectLayer(i);
+        return;
+      }
+    }
   },
   addCameraShot: function () {
     this.addClip("cam", "3D Camera", -1);
@@ -159,7 +201,7 @@ window.FRUXA_NLE = {
     if (this.selIdx < 0 && this.tracks.length) this.selIdx = this.tracks.length - 1;
     const t = this.tracks[this.selIdx];
     const f = inp.files[0];
-    if (!t || !f) return alert("Pehle timeline par koi layer select karein!");
+    if (!t || !f) return alert("Pehle koi layer select karein!");
     if (/\.(mp4|webm|mov)$/i.test(f.name)) {
       const vid = document.createElement("video");
       vid.src = URL.createObjectURL(f); vid.muted = true; vid.playsInline = true;
@@ -180,7 +222,7 @@ window.FRUXA_NLE = {
   },
   addKeyframe: function () {
     const t = this.tracks[this.selIdx];
-    if (!t) return alert("Pehle timeline par koi layer select karein!");
+    if (!t) return alert("Pehle koi layer select karein!");
     const f = Math.round(this.curSec * this.fps);
     t.keyframes[f] = { x: t.x, y: t.y, scale: t.scale, rot: t.rot, tilt: t.tilt || 0, opacity: t.opacity };
     alert(`◆ Keyframe saved at ${this.curSec.toFixed(1)}s!`);
@@ -301,13 +343,17 @@ window.FRUXA_NLE = {
           c.scale(p.scale || 1, p.scale || 1);
           const iw = Math.min(920, curImg.naturalWidth || 360);
           const ih = (curImg.naturalHeight || 360) * (iw / (curImg.naturalWidth || 360));
-          c.drawImage(curImg, -iw / 2, -ih / 2, iw, ih);
+          const srcEl = (t.chroma && t.chroma !== "none") ? this.applyChromaKey(curImg, Math.round(iw), Math.round(ih), t.chroma) : curImg;
+          c.drawImage(srcEl, -iw / 2, -ih / 2, iw, ih);
         }
       } else if (t.type === "vid" && t.item && t.item.vid) {
         c.translate(p.x, p.y);
         c.rotate((p.rot || 0) * Math.PI / 180);
         c.scale(p.scale || 1, p.scale || 1);
-        if (t.item.vid.readyState >= 2) c.drawImage(t.item.vid, -640, -360, 1280, 720);
+        if (t.item.vid.readyState >= 2) {
+          const srcEl = (t.chroma && t.chroma !== "none") ? this.applyChromaKey(t.item.vid, 640, 360, t.chroma) : t.item.vid;
+          c.drawImage(srcEl, -640, -360, 1280, 720);
+        }
       }
       c.restore();
       if (idx === this.selIdx && !this.playing && w === 1920) {
@@ -328,6 +374,8 @@ window.FRUXA_NLE = {
     const t = this.tracks[i];
     const cp = document.getElementById("camPanel");
     if (cp) cp.style.display = (t && t.type === "cam") ? "block" : "none";
+    const btn = document.getElementById("chromaBtn");
+    if (btn && t) btn.textContent = (!t.chroma || t.chroma === "none") ? "🟩 Chroma" : (t.chroma === "blue" ? "🟦 Blue Off" : "🟩 Green Off");
     this.renderTracks();
     this.drawStage();
   },
@@ -335,24 +383,23 @@ window.FRUXA_NLE = {
     const box = document.getElementById("nleTracks");
     if (!box) return;
     const pct = (this.curSec / this.totalSec) * 100;
-    let html = `<div style="position:relative;min-height:112px;padding:4px 0">
+    let html = `<div style="position:relative;min-height:105px;padding:4px 0">
       <div style="position:absolute;top:0;bottom:0;left:${pct}%;width:2.5px;background:#ef4444;z-index:5;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
     if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
-      html += `<div style="height:23px;background:linear-gradient(90deg,#7c3aed,#a855f7);border-radius:8px;margin-bottom:4px;padding:2px 8px;font-size:10px;font-weight:700;display:flex;align-items:center">🎵 Voice/Music Track</div>`;
+      html += `<div style="height:22px;background:linear-gradient(90deg,#7c3aed,#a855f7);border-radius:8px;margin-bottom:4px;padding:2px 8px;font-size:10px;font-weight:700;display:flex;align-items:center">🎵 Voice/Music Track</div>`;
     }
     this.tracks.forEach((t, i) => {
       const left = (t.start / this.totalSec) * 100;
-      const width = Math.max(16, (t.dur / this.totalSec) * 100);
+      const width = Math.max(18, (t.dur / this.totalSec) * 100);
       const bg = t.type === "cam" ? "linear-gradient(90deg,#d97706,#f59e0b)" : (t.type === "vid" ? "linear-gradient(90deg,#059669,#10b981)" : "linear-gradient(90deg,#1d4ed8,#3b82f6)");
       const bdr = i === this.selIdx ? "2px solid #fde047" : "1px solid rgba(255,255,255,.25)";
-      html += `<div style="height:26px;position:relative;margin-bottom:4px">
-        <div class="clip-bar" onclick="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" ontouchstart="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 8px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:pointer">
+      html += `<div style="height:25px;position:relative;margin-bottom:4px">
+        <div class="clip-bar" onclick="FRUXA_NLE.selectLayer(${i})" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:2px 8px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:pointer">
           ${t.label}
         </div>
       </div>`;
     });
-    html += `<div style="height:22px;background:linear-gradient(90deg,#0f766e,#14b8a6);border-radius:8px;padding:2px 8px;font-size:10px;font-weight:700;display:flex;justify-content:space-between;align-items:center"><span>🖼️ Background: ${this.bgName}</span>${this.bgImg?'<span onclick="event.stopPropagation();FRUXA_NLE.clearBg()" style="cursor:pointer">🗑️</span>':''}</div></div>`;
+    html += `<div style="height:21px;background:linear-gradient(90deg,#0f766e,#14b8a6);border-radius:8px;padding:2px 8px;font-size:10px;font-weight:700;display:flex;justify-content:space-between;align-items:center"><span>🖼️ Background: ${this.bgName}</span>${this.bgImg?'<span onclick="event.stopPropagation();FRUXA_NLE.clearBg()" style="cursor:pointer">🗑️</span>':''}</div></div>`;
     box.innerHTML = html;
   }
 };
-                                                                                       
