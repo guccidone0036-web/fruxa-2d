@@ -41,13 +41,20 @@ window.FRUXA_2D_AUDIO = {
     this.renderList();
     FRUXA_NLE.renderTracks();
   },
+  delItem: function (idx) {
+    if (this.activeIdx === idx && this.au) { this.au.pause(); this.au = null; this.activeIdx = -1; }
+    this.items.splice(idx, 1);
+    this.renderList();
+    FRUXA_NLE.renderTracks();
+  },
   renderList: function () {
     const box = document.getElementById("audioLibList");
     if (!box) return;
     box.innerHTML = this.items.map((it, i) => `
-      <div onclick="FRUXA_2D_AUDIO.select(${i})" style="padding:6px 9px;border-radius:9px;margin-bottom:4px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:${i===this.activeIdx?'#3b1578':'#0f172a'};border:1px solid ${i===this.activeIdx?'#c084fc':'#334155'}">
-        <span style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🎙️ ${it.name}</span>
-        <span style="font-size:10px;color:#34d399;font-weight:700">${i===this.activeIdx?'On Track':'Use'}</span>
+      <div style="padding:5px 8px;border-radius:9px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:5px;background:${i===this.activeIdx?'#3b1578':'#0f172a'};border:1px solid ${i===this.activeIdx?'#c084fc':'#334155'}">
+        <span onclick="FRUXA_2D_AUDIO.select(${i})" style="font-size:11px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer">🎙️ ${it.name}</span>
+        <button class="btn btn-grn" onclick="FRUXA_2D_AUDIO.select(${i})">${i===this.activeIdx?'Active':'Use'}</button>
+        <button class="btn btn-red" onclick="FRUXA_2D_AUDIO.delItem(${i})">🗑️</button>
       </div>`).join("");
   }
 };
