@@ -6,22 +6,23 @@
 <style>
 *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;user-select:none}
 body{margin:0;background:#03050f;color:#f8fafc;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-.top{height:44px;background:linear-gradient(90deg,#160d38,#0c1842);border-bottom:1.5px solid #4f46e5;display:flex;align-items:center;justify-content:space-between;padding:0 10px}
+.top{height:46px;background:linear-gradient(90deg,#120b2e,#0a153a);border-bottom:1.5px solid #4f46e5;display:flex;align-items:center;justify-content:space-between;padding:0 10px}
 .btn{border-radius:999px;padding:5px 10px;font-size:11px;font-weight:700;border:1px solid #38bdf8;background:#0c2d48;color:#e0f2fe;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
 .btn-purp{border-color:#c084fc;background:#3b1578;color:#f3e8ff}
 .btn-grn{border-color:#34d399;background:#064e3b;color:#d1fae5}
 .btn-org{border-color:#fbbf24;background:#5c2d06;color:#fef3c7}
 .btn-red{border-color:#fb7185;background:#580c22;color:#ffe4e6}
+.prof-btn{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#7c3aed);border:1.5px solid #93c5fd;color:#fff;display:grid;place-items:center;cursor:pointer;padding:0}
 .stage-area{position:relative;background:#02040a;display:grid;place-items:center;padding:6px;border-bottom:1px solid #1e293b}
-canvas#stage{width:100%;max-width:560px;aspect-ratio:16/9;background:#0f172a;border:1.5px solid #38bdf8;border-radius:8px;box-shadow:0 0 24px rgba(56,189,248,.25)}
-.dpad{position:absolute;right:14px;bottom:12px;display:grid;grid-template-columns:repeat(3,30px);gap:3px;opacity:.9}
-.dpad button{width:30px;height:30px;border-radius:8px;background:rgba(15,23,42,.88);border:1px solid #64748b;color:#fff;font-size:13px;padding:0;display:grid;place-items:center;cursor:pointer}
-.ctrl-bar{display:flex;align-items:center;justify-content:space-between;padding:5px 10px;background:#070b1e;border-bottom:1px solid #1e293b;gap:5px;flex-wrap:wrap}
-.nle-wrap{height:122px;background:#050817;overflow-y:auto;padding:4px 8px;border-bottom:1.5px solid #4f46e5}
+canvas#stage{width:100%;max-width:560px;aspect-ratio:16/9;background:#0b1121;border:1.5px solid #38bdf8;border-radius:10px;box-shadow:0 0 24px rgba(56,189,248,.22)}
+.lpad{position:absolute;left:12px;bottom:10px;background:rgba(9,14,38,.88);border:1px solid #475569;border-radius:12px;padding:4px;display:grid;grid-template-columns:repeat(3,26px);gap:2px}
+.lpad button{width:26px;height:26px;border-radius:6px;background:#1e293b;border:1px solid #475569;color:#f8fafc;font-size:11px;padding:0;display:grid;place-items:center;cursor:pointer}
+.ctrl-bar{display:flex;align-items:center;justify-content:space-between;padding:5px 8px;background:#070b1e;border-bottom:1px solid #1e293b;gap:4px;flex-wrap:wrap}
+.nle-wrap{height:118px;background:#050817;overflow-y:auto;padding:4px 8px;border-bottom:1.5px solid #4f46e5;touch-action:none}
 .drawer{flex:1;background:#070b1e;overflow-y:auto;padding:8px 10px}
-.bnav{height:48px;background:#040614;border-top:1.5px solid #38bdf8;display:grid;grid-template-columns:repeat(3,1fr)}
-.bnav button{background:none;border:none;color:#94a3b8;font-size:11px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
-.bnav button.act{color:#38bdf8;background:rgba(56,189,248,.1)}
+.bnav{height:50px;background:#040614;border-top:1.5px solid #38bdf8;display:grid;grid-template-columns:repeat(5,1fr)}
+.bnav button{background:none;border:none;color:#94a3b8;font-size:10px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
+.bnav button.act{color:#38bdf8;background:rgba(56,189,248,.12)}
 .ov{position:fixed;inset:0;background:rgba(2,4,12,.95);display:grid;place-items:center;z-index:20;padding:12px;overflow-y:auto}
 .md{background:#090e26;border:1.5px solid #6366f1;border-radius:16px;padding:14px;max-width:420px;width:100%}
 </style>
@@ -31,7 +32,7 @@ canvas#stage{width:100%;max-width:560px;aspect-ratio:16/9;background:#0f172a;bor
 <div id="flaModal" class="ov" style="display:none"><div class="md">
   <div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#38bdf8">📂 FLA / ZIP Character Importer</b><button class="btn btn-red" onclick="flaModal.style.display='none'">X</button></div>
   <label class="btn btn-purp" style="width:100%;justify-content:center;margin:10px 0;padding:8px">Choose .FLA or .ZIP File<input type="file" accept=".fla,.zip" hidden onchange="FRUXA_FLA.importFile(this)"></label>
-  <div id="flaStat" style="font-size:11px;color:#34d399;margin-bottom:8px">Apni Adobe Animate (.fla) file chunein...</div>
+  <div id="flaStat" style="font-size:11px;color:#34d399;margin-bottom:8px">Apni .FLA ya .ZIP file chunein...</div>
   <div id="flaParsedGrid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:240px;overflow-y:auto"></div>
   <button class="btn btn-grn" style="width:100%;justify-content:center;margin-top:10px;padding:8px" onclick="FRUXA_FLA.addAllToLib()">+ Sabhi Library Mein Daalein</button>
 </div></div>
@@ -50,22 +51,24 @@ canvas#stage{width:100%;max-width:560px;aspect-ratio:16/9;background:#0f172a;bor
 </div></div>
 <div class="top">
   <b style="font-size:13px">🎬 Fruxa <span style="color:#38bdf8">2D</span> • 8K</b>
-  <div style="display:flex;gap:5px">
+  <div style="display:flex;gap:5px;align-items:center">
     <button class="btn btn-grn" onclick="FRUXA_2D_EXPORT.download8KFrame()">🖼️ 8K PNG</button>
     <button class="btn btn-purp" onclick="FRUXA_2D_EXPORT.exportVideo(3840)">🎥 4K/8K Video</button>
-    <button class="btn btn-red" onclick="FRUXA_2D_AUTH.logout()">🚪</button>
+    <button class="prof-btn" title="Profile & Logout" onclick="if(confirm('Account se Logout karna hai?'))FRUXA_2D_AUTH.logout()">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 14.5-4 16 0"/></svg>
+    </button>
   </div>
 </div>
 <div class="stage-area">
   <canvas id="stage" width="1920" height="1080"></canvas>
-  <div class="dpad">
-    <div></div><button onclick="FRUXA_NLE.nudge(0,-20)">⬆️</button><div></div>
-    <button onclick="FRUXA_NLE.nudge(-20,0)">⬅️</button><button onclick="FRUXA_NLE.addKeyframe()">🔑</button><button onclick="FRUXA_NLE.nudge(20,0)">➡️</button>
-    <div></div><button onclick="FRUXA_NLE.nudge(0,20)">⬇️</button><div></div>
+  <div class="lpad">
+    <button title="Size +" onclick="FRUXA_NLE.resizeSel(0.15)">➕</button><button onclick="FRUXA_NLE.nudge(0,-20)">⬆️</button><button title="Size -" onclick="FRUXA_NLE.resizeSel(-0.15)">➖</button>
+    <button onclick="FRUXA_NLE.nudge(-20,0)">⬅️</button><button title="Add Keyframe" onclick="FRUXA_NLE.addKeyframe()">🔑</button><button onclick="FRUXA_NLE.nudge(20,0)">➡️</button>
+    <button title="Rotate -" onclick="FRUXA_NLE.setProp('rot',(FRUXA_NLE.tracks[FRUXA_NLE.selIdx]?.rot||0)-15)">↺</button><button onclick="FRUXA_NLE.nudge(0,20)">⬇️</button><button title="Rotate +" onclick="FRUXA_NLE.setProp('rot',(FRUXA_NLE.tracks[FRUXA_NLE.selIdx]?.rot||0)+15)">↻</button>
   </div>
 </div>
 <div class="ctrl-bar">
-  <div style="display:flex;gap:5px;align-items:center">
+  <div style="display:flex;gap:4px;align-items:center">
     <button id="nlePlayBtn" class="btn btn-grn" onclick="FRUXA_NLE.togglePlay()">▶</button>
     <button class="btn" onclick="FRUXA_NLE.splitClip()">✂️ Split</button>
     <button class="btn" onclick="FRUXA_NLE.addKeyframe()">◆ Key</button>
@@ -73,42 +76,51 @@ canvas#stage{width:100%;max-width:560px;aspect-ratio:16/9;background:#0f172a;bor
   </div>
   <span id="timeLbl" style="font-size:11px;color:#38bdf8;font-weight:700">0.0s / 12.0s</span>
   <div style="display:flex;gap:4px;align-items:center">
-    <span style="font-size:10px;color:#94a3b8">Size:</span>
-    <input type="range" min="0.2" max="2.5" step="0.05" value="1" oninput="FRUXA_NLE.setProp('scale',this.value)" style="width:65px">
-    <span style="font-size:10px;color:#94a3b8">Rot:</span>
-    <input type="range" min="-180" max="180" step="5" value="0" oninput="FRUXA_NLE.setProp('rot',this.value)" style="width:65px">
+    <span style="font-size:10px;color:#94a3b8">Scale:</span>
+    <input id="sizeSl" type="range" min="0.15" max="4" step="0.05" value="1" oninput="FRUXA_NLE.setProp('scale',this.value)" style="width:62px">
   </div>
 </div>
-<div id="nleTracks" class="nle-wrap"></div>
+<div id="nleTracks" class="nle-wrap" onclick="FRUXA_NLE.scrubEvent(event)" ontouchstart="FRUXA_NLE.scrubEvent(event)" ontouchmove="FRUXA_NLE.scrubEvent(event)"></div>
 <div class="drawer">
   <div id="tab_char">
-    <div style="display:flex;gap:6px;margin-bottom:8px">
-      <button class="btn btn-purp" style="flex:1;justify-content:center" onclick="FRUXA_FLA.openModal()">📂 + FLA Import (.fla/.zip)</button>
-      <button class="btn btn-grn" style="flex:1;justify-content:center" onclick="FRUXA_RIG.openBuilder()">🧩 + Part Character</button>
+    <div id="charLibList" style="font-size:11px;color:#94a3b8;margin-bottom:8px">Niche se .FLA import karein ya Parts jod kar character banayein...</div>
+    <div style="display:flex;gap:6px">
+      <button class="btn btn-purp" style="flex:1;justify-content:center;padding:7px" onclick="FRUXA_FLA.openModal()">📂 + FLA / ZIP Import</button>
+      <button class="btn btn-grn" style="flex:1;justify-content:center;padding:7px" onclick="FRUXA_RIG.openBuilder()">🧩 + Part Character</button>
     </div>
-    <div id="charLibList" style="font-size:11px;color:#94a3b8">Upar se apni .FLA file import karein ya Parts jod kar character banayein...</div>
   </div>
-  <div id="tab_media" style="display:none">
-    <div style="display:flex;gap:6px;margin-bottom:8px">
-      <label class="btn" style="flex:1;justify-content:center">🖼️ Background Image<input type="file" accept="image/*" hidden onchange="FRUXA_NLE.addBg(this)"></label>
-      <label class="btn btn-purp" style="flex:1;justify-content:center">🎙️ Voice (.WAV)<input type="file" accept="audio/*" hidden onchange="FRUXA_2D_AUDIO.loadFile(this);FRUXA_NLE.renderTracks()"></label>
+  <div id="tab_img" style="display:none">
+    <div id="imgLibList" style="font-size:11px;color:#94a3b8;margin-bottom:8px">PNG, JPG ya PSD image add karein...</div>
+    <div style="display:flex;gap:6px">
+      <label class="btn" style="flex:1;justify-content:center;padding:7px">🖼️ + PNG / PSD Image<input type="file" accept=".png,.jpg,.jpeg,.webp,.psd" multiple hidden onchange="FRUXA_NLE.addImageMedia(this)"></label>
+      <label class="btn btn-grn" style="flex:1;justify-content:center;padding:7px">🌄 Set Background<input type="file" accept="image/*" hidden onchange="FRUXA_NLE.addBg(this)"></label>
     </div>
-    <div id="audioStat" style="font-size:11px;color:#34d399">Fruxa Voice Studio ki .wav file yahan lagayein...</div>
+  </div>
+  <div id="tab_vid" style="display:none">
+    <div id="vidLibList" style="font-size:11px;color:#94a3b8;margin-bottom:8px">MP4 / WebM video clips timeline par lagane ke liye upload karein...</div>
+    <label class="btn btn-grn" style="width:100%;justify-content:center;padding:7px">🎬 + Add Video Clip (MP4 / WebM)<input type="file" accept="video/*" multiple hidden onchange="FRUXA_NLE.addVideoMedia(this)"></label>
+  </div>
+  <div id="tab_aud" style="display:none">
+    <div id="audioStat" style="font-size:11px;color:#34d399;margin-bottom:4px">MP3, WAV ya ZIP voice/music file upload karein...</div>
+    <div id="audioLibList" style="margin-bottom:8px"></div>
+    <label class="btn btn-purp" style="width:100%;justify-content:center;padding:7px">🎵 + Voice / Music (.MP3 / .WAV / .ZIP)<input type="file" accept=".mp3,.wav,.ogg,.m4a,.zip" multiple hidden onchange="FRUXA_2D_AUDIO.loadFiles(this)"></label>
   </div>
   <div id="tab_cam" style="display:none">
     <button class="btn btn-org" style="width:100%;justify-content:center;padding:8px" onclick="FRUXA_NLE.addCameraShot()">🎥 + Add Camera Shot (Zoom/Pan)</button>
-    <p style="font-size:10.5px;color:#94a3b8;margin:6px 0 0">Timeline par Camera Shot select karke Size (Zoom) aur D-Pad se Camera Angle set karein.</p>
+    <p style="font-size:10.5px;color:#94a3b8;margin:6px 0 0">Timeline par Camera Shot select karke Scale aur Left Pad se Camera Zoom/Pan set karein.</p>
   </div>
 </div>
 <div class="bnav">
-  <button id="nb_char" class="act" onclick="switchTab('char')">🧍<span>Character</span></button>
-  <button id="nb_media" onclick="switchTab('media')">📁<span>Media</span></button>
+  <button id="nb_char" class="act" onclick="switchTab('char')">🧍<span>Studio</span></button>
+  <button id="nb_img" onclick="switchTab('img')">🖼️<span>Images</span></button>
+  <button id="nb_vid" onclick="switchTab('vid')">🎬<span>Videos</span></button>
+  <button id="nb_aud" onclick="switchTab('aud')">🎵<span>Audio</span></button>
   <button id="nb_cam" onclick="switchTab('cam')">🎥<span>Camera</span></button>
 </div>
 <script src="/config.js"></script><script src="/auth.js"></script><script src="/audio-lipsync.js"></script><script src="/fla-importer.js"></script><script src="/char-rig.js"></script><script src="/nle-timeline.js"></script><script src="/export-8k.js"></script>
 <script>
 function switchTab(t){
-  ["char","media","cam"].forEach(k=>{
+  ["char","img","vid","aud","cam"].forEach(k=>{
     document.getElementById("tab_"+k).style.display=(k===t)?"block":"none";
     document.getElementById("nb_"+k).classList.toggle("act",k===t);
   });
