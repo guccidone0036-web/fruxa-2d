@@ -1,45 +1,53 @@
 window.FRUXA_2D_AUDIO = {
-  au: null, buf: null,
-  loadFile: async function (inp) {
-    const f = inp.files[0];
-    if (!f) return;
-    const url = URL.createObjectURL(f);
-    this.au = new Audio(url);
-    const ac = new (window.AudioContext || window.webkitAudioContext)();
-    this.buf = await ac.decodeAudioData(await f.arrayBuffer());
+  items: [],
+  activeIdx: -1,
+  au: null,
+  loadFiles: async function (inp) {
+    const files = Array.from(inp.files || []);
+    if (!files.length) return;
     const st = document.getElementById("audioStat");
-    if (st) st.textContent = "🔊 " + f.name.slice(0, 18);
-  },
-  playFrom: function (frame, fps) {
-    if (!this.au) return;
-    this.au.currentTime = frame / fps;
-    this.au.play();
-  },
-  stop: function () {
-    if (this.au) this.au.pause();
-  },
-  syncFrame: function (frame, fps) {
-    if (this.au) this.au.currentTime = frame / fps;
-  },
-  autoLipSync: function () {
-    if (!this.buf) return alert("Pehle Fruxa Voice Studio ki .wav audio upload karein!");
-    const fps = FRUXA_2D_TIMELINE.fps;
-    const data = this.buf.getChannelData(0);
-    const spf = Math.floor(this.buf.sampleRate / fps);
-    const needed = Math.ceil(this.buf.duration * fps);
-    if (FRUXA_2D_TIMELINE.totalFrames < needed) FRUXA_2D_TIMELINE.totalFrames = needed;
-    const mouthLayer = { id: Date.now(), name: "Auto LipSync", visible: true, locked: false, frames: {} };
-    for (let f = 0; f < needed; f++) {
-      let sum = 0;
-      for (let i = f * spf; i < Math.min(data.length, (f + 1) * spf); i++) sum += Math.abs(data[i]);
-      const open = Math.min(28, Math.max(2, (sum / spf) * 260));
-      mouthLayer.frames[f] = [{ type: "circle", x: 960, y: 560, r: open, color: "#be123c", size: 5 }];
+    if (st) st.textContent = "⏳ Loading audio...";
+    for (const f of files) {
+      if (/\.zip$/i.test(f.name)) {
+        const JSZip = await FRUXA_FLA.ensureZip();
+        const zip = await JSZip.loadAsync(await f.arrayBuffer(), { checkCRC32: false });
+        for (const p of Object.keys(zip.files)) {
+          if (/\.(mp3|wav|ogg|m4a)$/i.test(p) && !zip.files[p].dir) {
+            const blob = await zip.files[p].async("blob");
+            this.items.push({ name: p.split("/").pop(), url: URL.createObjectURL(blob) });
+          }
+        }
+      } else {
+        this.items.push({ name: f.name, url: URL.createObjectURL(f) });
+      }
     }
-    FRUXA_2D_LAYERS.list.unshift(mouthLayer);
-    FRUXA_2D_LAYERS.activeIdx = 0;
-    FRUXA_2D_LAYERS.renderUI();
-    FRUXA_2D_TIMELINE.renderUI();
-    FRUXA_2D_CANVAS.render();
-    alert("Auto Lip-Sync layer ready!");
+    if (this.items.length && this.activeIdx < 0) this.select(this.items.length - 1);
+    this.renderList();
+  },
+  select: function (idx) {
+    this.activeIdx = idx;
+    const it = this.items[idx];
+    if (!it) return;
+    if (this.au) this.au.pause();
+    this.au = new Audio(it.url);
+    this.au.onloadedmetadata = () => {
+      if (this.au.duration && isFinite(this.au.duration)) {
+        FRUXA_NLE.totalSec = Math.max(FRUXA_NLE.totalSec, Math.ceil(this.au.duration));
+      }
+      FRUXA_NLE.renderTracks();
+    };
+    const st = document.getElementById("audioStat");
+    if (st) st.textContent = "🎵 Active: " + it.name;
+    this.renderList();
+    FRUXA_NLE.renderTracks();
+  },
+  renderList: function () {
+    const box = document.getElementById("audioLibList");
+    if (!box) return;
+    box.innerHTML = this.items.map((it, i) => `
+      <div onclick="FRUXA_2D_AUDIO.select(${i})" style="padding:6px 9px;border-radius:9px;margin-bottom:4px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:${i===this.activeIdx?'#3b1578':'#0f172a'};border:1px solid ${i===this.activeIdx?'#c084fc':'#334155'}">
+        <span style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🎙️ ${it.name}</span>
+        <span style="font-size:10px;color:#34d399;font-weight:700">${i===this.activeIdx?'On Track':'Use'}</span>
+      </div>`).join("");
   }
 };
