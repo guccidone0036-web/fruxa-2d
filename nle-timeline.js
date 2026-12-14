@@ -8,26 +8,72 @@ window.FRUXA_NLE = {
   fps: 24,
   playing: false,
   timer: null,
-  bgImg: null,
-  bgName: "None",
   chromaCvs: document.createElement("canvas"),
+  dragInfo: null,
+  saveDraft: function (manual) {
+    try {
+      const snap = {
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        totalSec: this.totalSec,
+        tracks: this.tracks.map(t => ({
+          id: t.id, type: t.type, label: t.label, start: t.start, dur: t.dur,
+          x: t.x, y: t.y, scale: t.scale, rot: t.rot, tilt: t.tilt || 0,
+          flipX: t.flipX || 1, chroma: t.chroma || "none", opacity: t.opacity,
+          keyframes: t.keyframes,
+          imgSrc: t.item && t.item.img && t.item.img.src && t.item.img.src.startsWith("data:") ? t.item.img.src : ""
+        }))
+      };
+      const list = JSON.parse(localStorage.getItem("f2d_drafts") || "[]");
+      if (manual || !list.length) list.unshift(snap);
+      else list[0] = snap;
+      localStorage.setItem("f2d_drafts", JSON.stringify(list.slice(0, 8)));
+      if (manual) alert("✅ Draft History mein save ho gaya!");
+    } catch (e) {}
+  },
+  openHistory: function () {
+    const list = JSON.parse(localStorage.getItem("f2d_drafts") || "[]");
+    const box = document.getElementById("draftList");
+    if (box) {
+      box.innerHTML = list.length ? list.map((d, i) => `
+        <div style="background:#0f172a;border:1px solid #38bdf8;border-radius:10px;padding:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">
+          <div><b>Draft #${i+1}</b> <small style="color:#94a3b8">(${d.time} • ${d.tracks.length} layers)</small></div>
+          <button class="btn btn-grn" onclick="FRUXA_NLE.restoreDraft(${i})">Restore</button>
+        </div>`).join("") : "<p style='color:#94a3b8;font-size:11px'>Abhi koi saved draft nahi hai.</p>";
+    }
+    document.getElementById("histModal").style.display = "grid";
+  },
+  restoreDraft: function (idx) {
+    const list = JSON.parse(localStorage.getItem("f2d_drafts") || "[]");
+    const d = list[idx];
+    if (!d) return;
+    this.totalSec = d.totalSec || 12;
+    this.tracks = d.tracks.map(t => {
+      let item = null;
+      if (t.imgSrc) { const im = new Image(); im.src = t.imgSrc; item = { name: t.label, img: im }; }
+      return { ...t, item };
+    });
+    this.selIdx = this.tracks.length - 1;
+    document.getElementById("histModal").style.display = "none";
+    this.renderTracks();
+    setTimeout(() => this.drawStage(), 120);
+  },
   addBg: function (inp) {
     const f = inp.files[0];
     if (!f) return;
-    const img = new Image();
-    img.src = URL.createObjectURL(f);
-    img.onload = () => {
-      this.bgImg = img;
-      this.bgName = f.name;
-      this.renderTracks();
-      this.drawStage();
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.src = reader.result;
+      img.onload = () => {
+        this.tracks.unshift({
+          id: "bg_" + Date.now(), type: "bg", label: "🖼️ BG: " + f.name,
+          item: { name: f.name, img }, start: 0, dur: this.totalSec,
+          x: 960, y: 540, scale: 1, rot: 0, tilt: 0, flipX: 1, chroma: "none", opacity: 1, keyframes: {}
+        });
+        this.selIdx = 0; this.saveDraft(false); this.renderTracks(); this.drawStage();
+      };
     };
-  },
-  clearBg: function () {
-    this.bgImg = null;
-    this.bgName = "None";
-    this.renderTracks();
-    this.drawStage();
+    reader.readAsDataURL(f);
   },
   decodePsdToImg: async function (file) {
     const u8 = new Uint8Array(await file.arrayBuffer());
@@ -52,13 +98,12 @@ window.FRUXA_NLE = {
     return img;
   },
   addImageMedia: async function (inp) {
-    const files = Array.from(inp.files || []);
-    for (const f of files) {
+    for (const f of Array.from(inp.files || [])) {
       let img;
       if (/\.psd$/i.test(f.name)) img = await this.decodePsdToImg(f);
       else {
         img = new Image();
-        img.src = URL.createObjectURL(f);
+        img.src = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(rd.result); rd.readAsDataURL(f); });
         await new Promise(r => { img.onload = r; img.onerror = r; });
       }
       this.imagesLib.push({ name: f.name, img });
@@ -106,7 +151,7 @@ window.FRUXA_NLE = {
       id: "trk_" + Date.now() + Math.random(),
       type, label, item,
       start: +this.curSec.toFixed(1),
-      dur, x: 960, y: 540, scale: 1, rot: 0, tilt: 0, chroma: "none", opacity: 1, keyframes: {}
+      dur, x: 960, y: 540, scale: 1, rot: 0, tilt: 0, flipX: 1, chroma: "none", opacity: 1, keyframes: {}
     });
     this.selIdx = this.tracks.length - 1;
     this.totalSec = Math.max(this.totalSec, Math.ceil(this.curSec + dur + 2));
@@ -114,7 +159,15 @@ window.FRUXA_NLE = {
       item.vid.currentTime = 0.05;
       item.vid.onseeked = () => this.drawStage();
     }
+    this.saveDraft(false);
     this.renderTracks();
+    this.drawStage();
+  },
+  flipSel: function () {
+    const t = this.tracks[this.selIdx];
+    if (!t) return alert("Pehle koi layer select karein!");
+    t.flipX = (t.flipX === -1) ? 1 : -1;
+    this.saveDraft(false);
     this.drawStage();
   },
   toggleChroma: function () {
@@ -125,6 +178,7 @@ window.FRUXA_NLE = {
     t.chroma = next;
     const btn = document.getElementById("chromaBtn");
     if (btn) btn.textContent = next === "none" ? "🟩 Chroma" : (next === "blue" ? "🟦 Blue Off" : "🟩 Green Off");
+    this.saveDraft(false);
     this.drawStage();
   },
   applyChromaKey: function (sourceEl, w, h, mode) {
@@ -151,7 +205,7 @@ window.FRUXA_NLE = {
     const sy = ((t.clientY - r.top) / r.height) * 1080;
     for (let i = this.tracks.length - 1; i >= 0; i--) {
       const tr = this.tracks[i];
-      if (tr.type === "cam" || this.curSec < tr.start || this.curSec > tr.start + tr.dur) continue;
+      if (tr.type === "cam" || tr.type === "bg" || this.curSec < tr.start || this.curSec > tr.start + tr.dur) continue;
       if (Math.abs(sx - tr.x) < 280 * (tr.scale || 1) && Math.abs(sy - tr.y) < 280 * (tr.scale || 1)) {
         this.selectLayer(i);
         return;
@@ -167,6 +221,7 @@ window.FRUXA_NLE = {
     const t = this.tracks[this.selIdx];
     if (!t) return;
     t.x += dx; t.y += dy;
+    this.saveDraft(false);
     this.drawStage();
   },
   resizeSel: function (delta) {
@@ -175,12 +230,14 @@ window.FRUXA_NLE = {
     t.scale = Math.max(0.05, Math.min(8.0, +((t.scale || 1) + delta).toFixed(2)));
     const sl = document.getElementById("sizeSl");
     if (sl) sl.value = Math.min(4, t.scale);
+    this.saveDraft(false);
     this.drawStage();
   },
   setProp: function (prop, val) {
     const t = this.tracks[this.selIdx];
     if (!t) return;
     t[prop] = +val;
+    this.saveDraft(false);
     this.drawStage();
   },
   moveLayerOrder: function (dir) {
@@ -188,6 +245,7 @@ window.FRUXA_NLE = {
     if (i < 0 || j < 0 || j >= this.tracks.length) return;
     const tmp = this.tracks[i]; this.tracks[i] = this.tracks[j]; this.tracks[j] = tmp;
     this.selIdx = j;
+    this.saveDraft(false);
     this.renderTracks(); this.drawStage();
   },
   shiftClipTime: function (deltaSec) {
@@ -195,6 +253,15 @@ window.FRUXA_NLE = {
     if (!t) return;
     t.start = Math.max(0, +(t.start + deltaSec).toFixed(1));
     this.totalSec = Math.max(this.totalSec, Math.ceil(t.start + t.dur + 2));
+    this.saveDraft(false);
+    this.renderTracks(); this.drawStage();
+  },
+  resizeDur: function (deltaSec) {
+    const t = this.tracks[this.selIdx];
+    if (!t) return;
+    t.dur = Math.max(0.5, +(t.dur + deltaSec).toFixed(1));
+    this.totalSec = Math.max(this.totalSec, Math.ceil(t.start + t.dur + 2));
+    this.saveDraft(false);
     this.renderTracks(); this.drawStage();
   },
   replaceSelected: async function (inp) {
@@ -207,16 +274,18 @@ window.FRUXA_NLE = {
       vid.src = URL.createObjectURL(f); vid.muted = true; vid.playsInline = true;
       vid.onloadedmetadata = () => {
         t.type = "vid"; t.label = f.name; t.item = { name: f.name, vid, dur: vid.duration || 5 };
-        vid.currentTime = 0.05; vid.onseeked = () => { this.renderTracks(); this.drawStage(); };
+        vid.currentTime = 0.05; vid.onseeked = () => { this.saveDraft(false); this.renderTracks(); this.drawStage(); };
       };
     } else {
       const img = /\.psd$/i.test(f.name) ? await this.decodePsdToImg(f) : new Image();
       if (!/\.psd$/i.test(f.name)) {
-        img.src = URL.createObjectURL(f);
+        img.src = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(rd.result); rd.readAsDataURL(f); });
         await new Promise(r => { img.onload = r; img.onerror = r; });
       }
-      t.type = "img"; t.label = f.name; t.item = { name: f.name, img };
-      this.renderTracks(); this.drawStage();
+      if (t.type !== "bg") t.type = "img";
+      t.label = (t.type === "bg" ? "🖼️ BG: " : "") + f.name;
+      t.item = { name: f.name, img };
+      this.saveDraft(false); this.renderTracks(); this.drawStage();
     }
     inp.value = "";
   },
@@ -224,7 +293,8 @@ window.FRUXA_NLE = {
     const t = this.tracks[this.selIdx];
     if (!t) return alert("Pehle koi layer select karein!");
     const f = Math.round(this.curSec * this.fps);
-    t.keyframes[f] = { x: t.x, y: t.y, scale: t.scale, rot: t.rot, tilt: t.tilt || 0, opacity: t.opacity };
+    t.keyframes[f] = { x: t.x, y: t.y, scale: t.scale, rot: t.rot, tilt: t.tilt || 0, flipX: t.flipX || 1, opacity: t.opacity };
+    this.saveDraft(false);
     alert(`◆ Keyframe saved at ${this.curSec.toFixed(1)}s!`);
   },
   splitClip: function () {
@@ -234,13 +304,13 @@ window.FRUXA_NLE = {
     t.dur = firstDur;
     const copy = { ...t, id: "trk_" + Date.now(), start: +this.curSec.toFixed(1), dur: secondDur, keyframes: JSON.parse(JSON.stringify(t.keyframes)) };
     this.tracks.splice(this.selIdx + 1, 0, copy);
-    this.renderTracks();
+    this.saveDraft(false); this.renderTracks();
   },
   delSelected: function () {
     if (this.selIdx < 0) return;
     this.tracks.splice(this.selIdx, 1);
     this.selIdx = this.tracks.length - 1;
-    this.renderTracks(); this.drawStage();
+    this.saveDraft(false); this.renderTracks(); this.drawStage();
   },
   scrubEvent: function (e) {
     if (e.target && e.target.closest && e.target.closest(".clip-bar")) return;
@@ -303,7 +373,7 @@ window.FRUXA_NLE = {
       if (f >= keys[i] && f <= keys[i + 1]) {
         const r = (f - keys[i]) / (keys[i + 1] - keys[i]);
         const a = t.keyframes[keys[i]], b = t.keyframes[keys[i + 1]];
-        return { x: a.x + (b.x - a.x) * r, y: a.y + (b.y - a.y) * r, scale: a.scale + (b.scale - a.scale) * r, rot: a.rot + (b.rot - a.rot) * r, tilt: (a.tilt||0) + ((b.tilt||0) - (a.tilt||0)) * r, opacity: a.opacity + (b.opacity - a.opacity) * r };
+        return { x: a.x + (b.x - a.x) * r, y: a.y + (b.y - a.y) * r, scale: a.scale + (b.scale - a.scale) * r, rot: a.rot + (b.rot - a.rot) * r, tilt: (a.tilt||0) + ((b.tilt||0) - (a.tilt||0)) * r, flipX: a.flipX || 1, opacity: a.opacity + (b.opacity - a.opacity) * r };
       }
     }
     return t;
@@ -316,7 +386,8 @@ window.FRUXA_NLE = {
     c.scale(w / 1920, h / 1080);
     const f = Math.round(sec * this.fps);
     const camTrack = this.tracks.find(t => t.type === "cam" && sec >= t.start && sec <= t.start + t.dur);
-    if (camTrack) {
+    const camEditing = (w === 1920 && !this.playing && this.tracks[this.selIdx] && this.tracks[this.selIdx].type === "cam");
+    if (camTrack && !camEditing) {
       const cp = this.getInterp(camTrack, f);
       const tiltRad = (cp.tilt || 0) * Math.PI / 180;
       c.translate(960 + (960 - cp.x), 540 + (540 - cp.y));
@@ -324,45 +395,59 @@ window.FRUXA_NLE = {
       c.scale(cp.scale || 1, cp.scale || 1);
       c.rotate((cp.rot || 0) * Math.PI / 180);
       c.translate(-960, -540);
-    }
-    if (this.bgImg) c.drawImage(this.bgImg, 0, 0, 1920, 1080);
-    this.tracks.forEach((t, idx) => {
+      }
+      this.tracks.forEach((t, idx) => {
       if (t.type === "cam" || sec < t.start || sec > t.start + t.dur) return;
       const p = this.getInterp(t, f);
       const localF = Math.round((sec - t.start) * this.fps);
+      const fx = p.flipX || t.flipX || 1;
       c.save();
       c.globalAlpha = p.opacity != null ? p.opacity : 1;
       if (t.type === "char" && t.item && t.item.rig) {
+        c.translate(p.x, p.y); c.scale(fx, 1); c.translate(-p.x, -p.y);
         FRUXA_RIG.drawRig(c, t.item.rig, t.item.action, localF, p.x, p.y, p.scale, p.rot, p.opacity);
-      } else if ((t.type === "char" || t.type === "img") && t.item) {
+      } else if ((t.type === "char" || t.type === "img" || t.type === "bg") && t.item) {
         const framesArr = t.item.animFrames && t.item.animFrames.length ? t.item.animFrames : (t.item.img ? [t.item.img] : []);
         const curImg = framesArr.length ? framesArr[Math.floor(localF / 3) % framesArr.length] : null;
         if (curImg && curImg.complete && curImg.naturalWidth > 0) {
           c.translate(p.x, p.y);
           c.rotate((p.rot || 0) * Math.PI / 180);
-          c.scale(p.scale || 1, p.scale || 1);
-          const iw = Math.min(920, curImg.naturalWidth || 360);
-          const ih = (curImg.naturalHeight || 360) * (iw / (curImg.naturalWidth || 360));
+          c.scale((p.scale || 1) * fx, p.scale || 1);
+          const iw = t.type === "bg" ? 1920 : Math.min(920, curImg.naturalWidth || 360);
+          const ih = t.type === "bg" ? 1080 : (curImg.naturalHeight || 360) * (iw / (curImg.naturalWidth || 360));
           const srcEl = (t.chroma && t.chroma !== "none") ? this.applyChromaKey(curImg, Math.round(iw), Math.round(ih), t.chroma) : curImg;
           c.drawImage(srcEl, -iw / 2, -ih / 2, iw, ih);
         }
       } else if (t.type === "vid" && t.item && t.item.vid) {
         c.translate(p.x, p.y);
         c.rotate((p.rot || 0) * Math.PI / 180);
-        c.scale(p.scale || 1, p.scale || 1);
+        c.scale((p.scale || 1) * fx, p.scale || 1);
         if (t.item.vid.readyState >= 2) {
           const srcEl = (t.chroma && t.chroma !== "none") ? this.applyChromaKey(t.item.vid, 640, 360, t.chroma) : t.item.vid;
           c.drawImage(srcEl, -640, -360, 1280, 720);
         }
       }
       c.restore();
-      if (idx === this.selIdx && !this.playing && w === 1920) {
+      if (idx === this.selIdx && !this.playing && w === 1920 && t.type !== "bg") {
         c.save();
         c.strokeStyle = "#38bdf8"; c.lineWidth = 4;
         c.strokeRect(p.x - 160 * p.scale, p.y - 160 * p.scale, 320 * p.scale, 320 * p.scale);
         c.restore();
       }
     });
+    if (camEditing && camTrack) {
+      const cp = this.getInterp(camTrack, f);
+      const bw = 1920 / (cp.scale || 1), bh = 1080 / (cp.scale || 1);
+      const bx = cp.x - bw / 2, by = cp.y - bh / 2;
+      c.save();
+      c.strokeStyle = "#fde047"; c.lineWidth = 7;
+      c.strokeRect(bx, by, bw, bh);
+      c.fillStyle = "#fde047";
+      [[bx,by],[bx+bw,by],[bx,by+bh],[bx+bw,by+bh],[bx+bw/2,by]].forEach(([hx,hy])=>{
+        c.beginPath(); c.arc(hx, hy, 18, 0, Math.PI*2); c.fill();
+      });
+      c.restore();
+    }
     c.restore();
   },
   drawStage: function () {
@@ -383,23 +468,25 @@ window.FRUXA_NLE = {
     const box = document.getElementById("nleTracks");
     if (!box) return;
     const pct = (this.curSec / this.totalSec) * 100;
-    let html = `<div style="position:relative;min-height:105px;padding:4px 0">
+    let html = `<div style="position:relative;min-height:110px;padding:4px 0">
       <div style="position:absolute;top:0;bottom:0;left:${pct}%;width:2.5px;background:#ef4444;z-index:5;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
     if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
       html += `<div style="height:22px;background:linear-gradient(90deg,#7c3aed,#a855f7);border-radius:8px;margin-bottom:4px;padding:2px 8px;font-size:10px;font-weight:700;display:flex;align-items:center">🎵 Voice/Music Track</div>`;
     }
-    this.tracks.forEach((t, i) => {
+    for (let i = this.tracks.length - 1; i >= 0; i--) {
+      const t = this.tracks[i];
       const left = (t.start / this.totalSec) * 100;
       const width = Math.max(18, (t.dur / this.totalSec) * 100);
-      const bg = t.type === "cam" ? "linear-gradient(90deg,#d97706,#f59e0b)" : (t.type === "vid" ? "linear-gradient(90deg,#059669,#10b981)" : "linear-gradient(90deg,#1d4ed8,#3b82f6)");
+      const bg = t.type === "cam" ? "linear-gradient(90deg,#d97706,#f59e0b)" : (t.type === "vid" ? "linear-gradient(90deg,#059669,#10b981)" : (t.type === "bg" ? "linear-gradient(90deg,#0f766e,#14b8a6)" : "linear-gradient(90deg,#1d4ed8,#3b82f6)"));
       const bdr = i === this.selIdx ? "2.5px solid #fde047" : "1px solid rgba(255,255,255,.25)";
       html += `<div style="height:26px;position:relative;margin-bottom:4px">
         <div class="clip-bar" onclick="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" ontouchstart="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 8px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:pointer;z-index:2">
           ${t.label}
         </div>
       </div>`;
-    });
-    html += `<div style="height:21px;background:linear-gradient(90deg,#0f766e,#14b8a6);border-radius:8px;padding:2px 8px;font-size:10px;font-weight:700;display:flex;justify-content:space-between;align-items:center"><span>🖼️ Background: ${this.bgName}</span>${this.bgImg?'<span onclick="event.stopPropagation();FRUXA_NLE.clearBg()" style="cursor:pointer">🗑️</span>':''}</div></div>`;
+    }
+    html += `</div>`;
     box.innerHTML = html;
   }
 };
+          
