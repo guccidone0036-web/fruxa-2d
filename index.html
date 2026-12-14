@@ -5,27 +5,27 @@
 <title>Fruxa 2D Studio • 8K Animation</title>
 <style>
 *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;user-select:none}
-body{margin:0;background:radial-gradient(circle at top,#0a0f2c 0%,#03050f 65%,#010208 100%);color:#f8fafc;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-.top{height:46px;background:linear-gradient(90deg,#120b2e,#0a153a);border-bottom:1.5px solid #4f46e5;display:flex;align-items:center;justify-content:space-between;padding:0 10px}
-.btn{border-radius:999px;padding:4px 9px;font-size:10.5px;font-weight:700;border:1px solid #38bdf8;background:#0c2d48;color:#e0f2fe;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+body{margin:0;background:radial-gradient(circle at top,#0a0f2c 0%,#03050f 65%,#010208 100%);color:#f8fafc;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding-bottom:14px}
+.top{height:42px;background:linear-gradient(90deg,#120b2e,#0a153a);border-bottom:1.5px solid #4f46e5;display:flex;align-items:center;justify-content:space-between;padding:0 10px}
+.btn{border-radius:999px;padding:4px 8px;font-size:10px;font-weight:700;border:1px solid #38bdf8;background:#0c2d48;color:#e0f2fe;cursor:pointer;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 .btn-purp{border-color:#c084fc;background:#3b1578;color:#f3e8ff}
 .btn-grn{border-color:#34d399;background:#064e3b;color:#d1fae5}
 .btn-org{border-color:#fbbf24;background:#5c2d06;color:#fef3c7}
 .btn-red{border-color:#fb7185;background:#580c22;color:#ffe4e6}
-.prof-btn{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#7c3aed);border:1.5px solid #93c5fd;color:#fff;display:grid;place-items:center;cursor:pointer;padding:0}
-.stage-area{background:#02040a;display:grid;place-items:center;padding:6px 8px;border-bottom:1px solid #1e293b}
-canvas#stage{width:100%;max-width:560px;aspect-ratio:16/9;background:#080d1e;border:1.5px solid #38bdf8;border-radius:12px;box-shadow:0 0 22px rgba(56,189,248,.22)}
-.ctrl-bar{display:flex;align-items:center;justify-content:space-between;padding:5px 8px;background:#070b1e;border-bottom:1px solid #1e293b;gap:4px;flex-wrap:wrap}
+.prof-btn{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#7c3aed);border:1.5px solid #93c5fd;color:#fff;display:grid;place-items:center;cursor:pointer;padding:0}
+.stage-area{background:#02040a;display:grid;place-items:center;padding:5px 8px;border-bottom:1px solid #1e293b}
+canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;border:1.5px solid #38bdf8;border-radius:10px;box-shadow:0 0 20px rgba(56,189,248,.22)}
+.ctrl-bar{display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:#070b1e;border-bottom:1px solid #1e293b;gap:4px;flex-wrap:wrap}
 .layer-bar{display:flex;align-items:center;gap:4px;padding:4px 8px;background:#060919;border-bottom:1px solid #1e293b;overflow-x:auto}
-.nle-wrap{height:105px;background:#050817;overflow-y:auto;padding:4px 8px;border-bottom:1px solid #1e293b;touch-action:none}
-.drawer{flex:1;background:#060a1c;overflow-y:auto;padding:8px 10px}
-.neon-dock{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px 10px 10px;background:#03050f;border-top:1px solid #1e293b}
-.ncard{border-radius:14px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:700;cursor:pointer;background:#070b1e;transition:.2s}
+.nle-wrap{height:98px;background:#050817;overflow-y:auto;padding:4px 8px;border-bottom:1px solid #1e293b}
+.drawer{flex:1;background:#060a1c;overflow-y:auto;padding:6px 10px}
+.neon-dock{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:6px 10px 8px;background:#03050f;border-top:1px solid #1e293b;flex-shrink:0}
+.ncard{border-radius:14px;padding:7px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:700;cursor:pointer;background:#070b1e;transition:.2s}
 .ncard.act{transform:translateY(-2px)}
-.nc-mus{border:1.5px solid #c084fc;color:#f3e8ff;box-shadow:0 0 14px rgba(168,85,247,.35)}
-.nc-vid{border:1.5px solid #34d399;color:#d1fae5;box-shadow:0 0 14px rgba(16,185,129,.35)}
-.nc-img{border:1.5px solid #fbbf24;color:#fef3c7;box-shadow:0 0 14px rgba(245,158,11,.35)}
-.nc-fla{border:1.5px solid #a855f7;color:#ede9fe;box-shadow:0 0 14px rgba(139,92,246,.35)}
+.nc-mus{border:1.5px solid #c084fc;color:#f3e8ff;box-shadow:0 0 12px rgba(168,85,247,.35)}
+.nc-vid{border:1.5px solid #34d399;color:#d1fae5;box-shadow:0 0 12px rgba(16,185,129,.35)}
+.nc-img{border:1.5px solid #fbbf24;color:#fef3c7;box-shadow:0 0 12px rgba(245,158,11,.35)}
+.nc-fla{border:1.5px solid #a855f7;color:#ede9fe;box-shadow:0 0 12px rgba(139,92,246,.35)}
 .ov{position:fixed;inset:0;background:rgba(2,4,12,.95);display:grid;place-items:center;z-index:20;padding:12px;overflow-y:auto}
 .md{background:#090e26;border:1.5px solid #6366f1;border-radius:16px;padding:14px;max-width:420px;width:100%}
 </style>
@@ -56,7 +56,7 @@ canvas#stage{width:100%;max-width:560px;aspect-ratio:16/9;background:#080d1e;bor
   </div>
 </div>
 <div class="stage-area">
-  <canvas id="stage" width="1920" height="1080"></canvas>
+  <canvas id="stage" width="1920" height="1080" onclick="FRUXA_NLE.stageTap(event)" ontouchstart="FRUXA_NLE.stageTap(event)"></canvas>
 </div>
 <div class="ctrl-bar">
   <div style="display:flex;gap:4px;align-items:center">
@@ -65,10 +65,10 @@ canvas#stage{width:100%;max-width:560px;aspect-ratio:16/9;background:#080d1e;bor
     <button class="btn" onclick="FRUXA_NLE.addKeyframe()">◆ Key</button>
     <button class="btn btn-red" onclick="FRUXA_NLE.delSelected()">🗑️ Stage</button>
   </div>
-  <span id="timeLbl" style="font-size:10.5px;color:#38bdf8;font-weight:700">0.0s / 12.0s</span>
+  <span id="timeLbl" style="font-size:10px;color:#38bdf8;font-weight:700">0.0s / 12.0s</span>
   <div style="display:flex;gap:3px;align-items:center">
-    <span style="font-size:9.5px;color:#94a3b8">Zoom:</span>
-    <input id="sizeSl" type="range" min="0.05" max="4" step="0.05" value="1" oninput="FRUXA_NLE.setProp('scale',this.value)" style="width:55px">
+    <span style="font-size:9px;color:#94a3b8">Zoom:</span>
+    <input id="sizeSl" type="range" min="0.05" max="4" step="0.05" value="1" oninput="FRUXA_NLE.setProp('scale',this.value)" style="width:52px">
   </div>
 </div>
 <div class="layer-bar">
@@ -76,6 +76,7 @@ canvas#stage{width:100%;max-width:560px;aspect-ratio:16/9;background:#080d1e;bor
   <button class="btn" onclick="FRUXA_NLE.moveLayerOrder(-1)">⬇️ Down</button>
   <button class="btn" onclick="FRUXA_NLE.shiftClipTime(-0.5)">⏪ -0.5s</button>
   <button class="btn" onclick="FRUXA_NLE.shiftClipTime(0.5)">⏩ +0.5s</button>
+  <button id="chromaBtn" class="btn btn-grn" onclick="FRUXA_NLE.toggleChroma()">🟩 Chroma</button>
   <label class="btn btn-org">🔄 Replace<input type="file" accept="image/*,video/*,.psd" hidden onchange="FRUXA_NLE.replaceSelected(this)"></label>
   <button class="btn" style="border-color:#60a5fa;background:#0f172a" onclick="FRUXA_NLE.addCameraShot()">📷 Camera</button>
 </div>
@@ -90,48 +91,48 @@ canvas#stage{width:100%;max-width:560px;aspect-ratio:16/9;background:#080d1e;bor
     <input type="range" min="-45" max="45" step="2" value="0" oninput="FRUXA_NLE.setProp('tilt',this.value)" style="width:65px">
   </div>
 </div>
-<div id="nleTracks" class="nle-wrap" onclick="FRUXA_NLE.scrubEvent(event)" ontouchstart="FRUXA_NLE.scrubEvent(event)" ontouchmove="FRUXA_NLE.scrubEvent(event)"></div>
+<div id="nleTracks" class="nle-wrap" onclick="FRUXA_NLE.scrubEvent(event)" ontouchmove="FRUXA_NLE.scrubEvent(event)"></div>
 <div class="drawer">
   <div id="tab_fla">
-    <div id="flaStat" style="font-size:10.5px;color:#34d399;margin-bottom:4px">Ek sath kitni bhi .FLA ya .ZIP files add karein...</div>
-    <div id="charLibList" style="margin-bottom:6px"></div>
+    <div id="flaStat" style="font-size:10px;color:#34d399;margin-bottom:4px">Ek sath kitni bhi .FLA ya .ZIP files add karein...</div>
+    <div id="charLibList" style="margin-bottom:5px"></div>
     <div style="display:flex;gap:6px">
-      <label class="btn btn-purp" style="flex:1;justify-content:center;padding:7px">📂 + Upload .FLA / .ZIP<input type="file" accept=".fla,.zip" multiple hidden onchange="FRUXA_FLA.importFiles(this)"></label>
-      <button class="btn btn-grn" style="flex:1;justify-content:center;padding:7px" onclick="FRUXA_RIG.openBuilder()">🧩 + Part Character</button>
+      <label class="btn btn-purp" style="flex:1;justify-content:center;padding:6px">📂 + Upload .FLA / .ZIP<input type="file" accept=".fla,.zip" multiple hidden onchange="FRUXA_FLA.importFiles(this)"></label>
+      <button class="btn btn-grn" style="flex:1;justify-content:center;padding:6px" onclick="FRUXA_RIG.openBuilder()">🧩 + Part Character</button>
     </div>
   </div>
   <div id="tab_img" style="display:none">
-    <div id="imgLibList" style="margin-bottom:6px"></div>
+    <div id="imgLibList" style="margin-bottom:5px"></div>
     <div style="display:flex;gap:6px">
-      <label class="btn btn-org" style="flex:1;justify-content:center;padding:7px">🖼️ + PNG / PSD / JPG<input type="file" accept=".png,.jpg,.jpeg,.webp,.psd" multiple hidden onchange="FRUXA_NLE.addImageMedia(this)"></label>
-      <label class="btn btn-grn" style="flex:1;justify-content:center;padding:7px">🌄 Set Background<input type="file" accept="image/*" hidden onchange="FRUXA_NLE.addBg(this)"></label>
+      <label class="btn btn-org" style="flex:1;justify-content:center;padding:6px">🖼️ + PNG / PSD / JPG<input type="file" accept=".png,.jpg,.jpeg,.webp,.psd" multiple hidden onchange="FRUXA_NLE.addImageMedia(this)"></label>
+      <label class="btn btn-grn" style="flex:1;justify-content:center;padding:6px">🌄 Set Background<input type="file" accept="image/*" hidden onchange="FRUXA_NLE.addBg(this)"></label>
     </div>
   </div>
   <div id="tab_vid" style="display:none">
-    <div id="vidLibList" style="margin-bottom:6px"></div>
-    <label class="btn btn-grn" style="width:100%;justify-content:center;padding:7px">🎬 + Add Video Clips (MP4 / WAV / WebM)<input type="file" accept="video/*,.mp4,.webm,.mov" multiple hidden onchange="FRUXA_NLE.addVideoMedia(this)"></label>
+    <div id="vidLibList" style="margin-bottom:5px"></div>
+    <label class="btn btn-grn" style="width:100%;justify-content:center;padding:6px">🎬 + Add Video Clips (MP4 / WAV / WebM)<input type="file" accept="video/*,.mp4,.webm,.mov" multiple hidden onchange="FRUXA_NLE.addVideoMedia(this)"></label>
   </div>
   <div id="tab_aud" style="display:none">
-    <div id="audioStat" style="font-size:10.5px;color:#34d399;margin-bottom:4px">MP3, WAV ya ZIP voice/music files add karein...</div>
-    <div id="audioLibList" style="margin-bottom:6px"></div>
-    <label class="btn btn-purp" style="width:100%;justify-content:center;padding:7px">🎵 + Voice / Music (.MP3 / .WAV / .ZIP)<input type="file" accept=".mp3,.wav,.ogg,.m4a,.zip" multiple hidden onchange="FRUXA_2D_AUDIO.loadFiles(this)"></label>
+    <div id="audioStat" style="font-size:10px;color:#34d399;margin-bottom:4px">MP3, WAV ya ZIP voice/music files add karein...</div>
+    <div id="audioLibList" style="margin-bottom:5px"></div>
+    <label class="btn btn-purp" style="width:100%;justify-content:center;padding:6px">🎵 + Voice / Music (.MP3 / .WAV / .ZIP)<input type="file" accept=".mp3,.wav,.ogg,.m4a,.zip" multiple hidden onchange="FRUXA_2D_AUDIO.loadFiles(this)"></label>
   </div>
 </div>
 <div class="neon-dock">
   <div id="nb_aud" class="ncard nc-mus" onclick="switchTab('aud')">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e879f9" stroke-width="2.2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e879f9" stroke-width="2.2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
     <span>Music</span>
   </div>
   <div id="nb_vid" class="ncard nc-vid" onclick="switchTab('vid')">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.2"><rect x="2" y="6" width="14" height="12" rx="2"/><polygon points="22 8 16 12 22 16 22 8"/></svg>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.2"><rect x="2" y="6" width="14" height="12" rx="2"/><polygon points="22 8 16 12 22 16 22 8"/></svg>
     <span>Videos</span>
   </div>
   <div id="nb_img" class="ncard nc-img" onclick="switchTab('img')">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
     <span>Images</span>
   </div>
   <div id="nb_fla" class="ncard nc-fla act" onclick="switchTab('fla')">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
     <span>Fla file</span>
   </div>
 </div>
