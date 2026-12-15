@@ -9,53 +9,140 @@ window.FRUXA_NLE = {
   playing: false,
   timer: null,
   chromaCvs: document.createElement("canvas"),
-  dragInfo: null,
-  saveDraft: function (manual) {
+  projId: "proj_" + Date.now(),
+  openDB: function () {
+    return new Promise((res, rej) => {
+      const req = indexedDB.open("Fruxa2DDraftsDB", 1);
+      req.onupgradeneeded = e => e.target.result.createObjectStore("drafts", { keyPath: "id" });
+      req.onsuccess = e => res(e.target.result);
+      req.onerror = () => rej();
+    });
+  },
+  imgToData: function (img) {
     try {
+      if (!img || !img.naturalWidth) return "";
+      if (img.src && img.src.startsWith("data:")) return img.src;
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      c.getContext("2d").drawImage(img, 0, 0);
+      return c.toDataURL("image/png");
+    } catch (e) { return ""; }
+  },
+  saveDraft: async function (manual) {
+    try {
+      if (!this.tracks.length) return;
+      const cvs = document.getElementById("stage");
+      let thumb = "";
+      if (cvs) {
+        const tc = document.createElement("canvas"); tc.width = 240; tc.height = 135;
+        tc.getContext("2d").drawImage(cvs, 0, 0, 240, 135);
+        thumb = tc.toDataURL("image/jpeg", 0.75);
+      }
       const snap = {
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        id: manual ? ("proj_" + Date.now()) : this.projId,
+        updated: Date.now(),
+        dateStr: new Date().toLocaleString([], { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }),
         totalSec: this.totalSec,
+        thumb,
         tracks: this.tracks.map(t => ({
           id: t.id, type: t.type, label: t.label, start: t.start, dur: t.dur,
-          x: t.x, y: t.y, scale: t.scale, rot: t.rot, tilt: t.tilt || 0,
+          x: t.x, y: t.y, scale: t.scale, rot: t.rot, tilt: 0,
           flipX: t.flipX || 1, chroma: t.chroma || "none", opacity: t.opacity,
           keyframes: t.keyframes,
-          imgSrc: t.item && t.item.img && t.item.img.src && t.item.img.src.startsWith("data:") ? t.item.img.src : ""
+          camPathA: t.camPathA || null,
+          camPathZ: t.camPathZ || null,
+          imgSrc: t.item && t.item.img ? this.imgToData(t.item.img) : ""
         }))
       };
-      const list = JSON.parse(localStorage.getItem("f2d_drafts") || "[]");
-      if (manual || !list.length) list.unshift(snap);
-      else list[0] = snap;
-      localStorage.setItem("f2d_drafts", JSON.stringify(list.slice(0, 8)));
-      if (manual) alert("✅ Draft History mein save ho gaya!");
+      const db = await this.openDB();
+      const tx = db.transaction("drafts", "readwrite");
+      tx.objectStore("drafts").put(snap);
+      if (manual) alert("✅ Project Draft History mein save ho gaya!");
     } catch (e) {}
   },
-  openHistory: function () {
-    const list = JSON.parse(localStorage.getItem("f2d_drafts") || "[]");
-    const box = document.getElementById("draftList");
-    if (box) {
-      box.innerHTML = list.length ? list.map((d, i) => `
-        <div style="background:#0f172a;border:1px solid #38bdf8;border-radius:10px;padding:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">
-          <div><b>Draft #${i+1}</b> <small style="color:#94a3b8">(${d.time} • ${d.tracks.length} layers)</small></div>
-          <button class="btn btn-grn" onclick="FRUXA_NLE.restoreDraft(${i})">Restore</button>
-        </div>`).join("") : "<p style='color:#94a3b8;font-size:11px'>Abhi koi saved draft nahi hai.</p>";
-    }
-    document.getElementById("histModal").style.display = "grid";
+  autoRestoreLast: async function () {
+    try {
+      const db = await this.openDB();
+      const all = await new Promise(res => {
+        const r = db.transaction("drafts", "readonly").objectStore("drafts").getAll();
+        r.onsuccess = () => res(r.result || []);
+        r.onerror = () => res([]);
+      });
+      if (!all.length) return;
+      all.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+      this.applySnap(all[0]);
+    } catch (e) {}
   },
-  restoreDraft: function (idx) {
-    const list = JSON.parse(localStorage.getItem("f2d_drafts") || "[]");
-    const d = list[idx];
+  applySnap: function (d) {
     if (!d) return;
+    this.projId = d.id || ("proj_" + Date.now());
     this.totalSec = d.totalSec || 12;
-    this.tracks = d.tracks.map(t => {
+    this.tracks = (d.tracks || []).map(t => {
       let item = null;
-      if (t.imgSrc) { const im = new Image(); im.src = t.imgSrc; item = { name: t.label, img: im }; }
+      if (t.imgSrc) {
+        const im = new Image();
+        im.onload = () => this.drawStage();
+        im.src = t.imgSrc;
+        item = { name: t.label, img: im };
+      }
       return { ...t, item };
     });
     this.selIdx = this.tracks.length - 1;
+    this.renderTracks();
+    this.drawStage();
+  },
+  openHistory: async function () {
+    const box = document.getElementById("draftList");
+    try {
+      const db = await this.openDB();
+      const all = await new Promise(res => {
+        const r = db.transaction("drafts", "readonly").objectStore("drafts").getAll();
+        r.onsuccess = () => res(r.result || []);
+        r.onerror = () => res([]);
+      });
+      all.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+      if (box) {
+        box.innerHTML = all.length ? all.map(d => `
+          <div style="background:#0f172a;border:1px solid #38bdf8;border-radius:12px;padding:7px;margin-bottom:7px;display:flex;align-items:center;gap:8px">
+            <img src="${d.thumb || ''}" style="width:72px;height:42px;object-fit:cover;border-radius:7px;background:#020617;border:1px solid #334155">
+            <div style="flex:1;min-width:0">
+              <div style="font-size:11px;font-weight:700;color:#f8fafc">${d.id.replace('proj_','Draft ')}</div>
+              <div style="font-size:9.5px;color:#94a3b8">${d.dateStr || ''} • 16:9 • ${d.totalSec}s</div>
+            </div>
+            <button class="btn btn-grn" onclick="FRUXA_NLE.restoreById('${d.id}')">Open</button>
+            <button class="btn btn-red" onclick="FRUXA_NLE.delDraft('${d.id}')">🗑️</button>
+          </div>`).join("") : "<p style='color:#94a3b8;font-size:11px'>Abhi koi saved draft nahi hai.</p>";
+      }
+    } catch (e) {}
+    document.getElementById("histModal").style.display = "grid";
+  },
+  restoreById: async function (id) {
+    const db = await this.openDB();
+    const d = await new Promise(res => {
+      const r = db.transaction("drafts", "readonly").objectStore("drafts").get(id);
+      r.onsuccess = () => res(r.result);
+    });
+    this.applySnap(d);
+    document.getElementById("histModal").style.display = "none";
+  },
+  delDraft: async function (id) {
+    const db = await this.openDB();
+    await new Promise(res => {
+      const tx = db.transaction("drafts", "readwrite");
+      tx.objectStore("drafts").delete(id);
+      tx.oncomplete = res;
+    });
+    this.openHistory();
+  },
+  newProject: function () {
+    this.projId = "proj_" + Date.now();
+    this.tracks = [];
+    this.selIdx = -1;
+    this.curSec = 0;
+    this.totalSec = 12;
     document.getElementById("histModal").style.display = "none";
     this.renderTracks();
-    setTimeout(() => this.drawStage(), 120);
+    this.drawStage();
   },
   addBg: function (inp) {
     const f = inp.files[0];
@@ -142,7 +229,7 @@ window.FRUXA_NLE = {
         <button class="btn btn-red" onclick="FRUXA_NLE.delMedia('vid',${i})">🗑️</button>
       </div>`).join("");
   },
-    addClip: function (type, label, libIdx) {
+  addClip: function (type, label, libIdx) {
     let item = null, dur = 5.0;
     if (type === "char") { item = FRUXA_FLA.library[libIdx]; dur = item ? Math.max(2, +(item.frames / this.fps).toFixed(1)) : 5.0; }
     else if (type === "img") { item = this.imagesLib[libIdx]; dur = 5.0; }
@@ -151,7 +238,11 @@ window.FRUXA_NLE = {
       id: "trk_" + Date.now() + Math.random(),
       type, label, item,
       start: +this.curSec.toFixed(1),
-      dur, x: 960, y: 540, scale: 1, rot: 0, tilt: 0, flipX: 1, chroma: "none", opacity: 1, keyframes: {}
+      dur, x: 960, y: 540, scale: 1, rot: 0, tilt: 0, flipX: 1, chroma: "none", opacity: 1,
+      keyframes: {},
+      camPathA: type === "cam" ? { x: 960, y: 540, scale: 1 } : null,
+      camPathZ: type === "cam" ? { x: 960, y: 540, scale: 1.4 } : null,
+      camEditNode: "A"
     });
     this.selIdx = this.tracks.length - 1;
     this.totalSec = Math.max(this.totalSec, Math.ceil(this.curSec + dur + 2));
@@ -162,6 +253,24 @@ window.FRUXA_NLE = {
     this.saveDraft(false);
     this.renderTracks();
     this.drawStage();
+  },
+  setCamNode: function (node) {
+    const t = this.tracks[this.selIdx];
+    if (!t || t.type !== "cam") return;
+    t.camEditNode = node;
+    const p = node === "Z" ? (t.camPathZ || { x: 960, y: 540, scale: 1 }) : (t.camPathA || { x: 960, y: 540, scale: 1 });
+    t.x = p.x; t.y = p.y; t.scale = p.scale;
+    const bA = document.getElementById("camNodeA"), bZ = document.getElementById("camNodeZ");
+    if (bA) bA.classList.toggle("btn-org", node === "A");
+    if (bZ) bZ.classList.toggle("btn-org", node === "Z");
+    this.drawStage();
+  },
+  syncCamNode: function () {
+    const t = this.tracks[this.selIdx];
+    if (!t || t.type !== "cam") return;
+    const snap = { x: t.x, y: t.y, scale: t.scale };
+    if (t.camEditNode === "Z") t.camPathZ = snap;
+    else t.camPathA = snap;
   },
   flipSel: function () {
     const t = this.tracks[this.selIdx];
@@ -213,14 +322,16 @@ window.FRUXA_NLE = {
     }
   },
   addCameraShot: function () {
-    this.addClip("cam", "3D Camera", -1);
+    this.addClip("cam", "2D Camera (A→Z)", -1);
     const cp = document.getElementById("camPanel");
     if (cp) cp.style.display = "block";
+    this.setCamNode("A");
   },
   nudge: function (dx, dy) {
     const t = this.tracks[this.selIdx];
     if (!t) return;
     t.x += dx; t.y += dy;
+    this.syncCamNode();
     this.saveDraft(false);
     this.drawStage();
   },
@@ -230,6 +341,7 @@ window.FRUXA_NLE = {
     t.scale = Math.max(0.05, Math.min(8.0, +((t.scale || 1) + delta).toFixed(2)));
     const sl = document.getElementById("sizeSl");
     if (sl) sl.value = Math.min(4, t.scale);
+    this.syncCamNode();
     this.saveDraft(false);
     this.drawStage();
   },
@@ -237,6 +349,7 @@ window.FRUXA_NLE = {
     const t = this.tracks[this.selIdx];
     if (!t) return;
     t[prop] = +val;
+    this.syncCamNode();
     this.saveDraft(false);
     this.drawStage();
   },
@@ -293,7 +406,7 @@ window.FRUXA_NLE = {
     const t = this.tracks[this.selIdx];
     if (!t) return alert("Pehle koi layer select karein!");
     const f = Math.round(this.curSec * this.fps);
-    t.keyframes[f] = { x: t.x, y: t.y, scale: t.scale, rot: t.rot, tilt: t.tilt || 0, flipX: t.flipX || 1, opacity: t.opacity };
+    t.keyframes[f] = { x: t.x, y: t.y, scale: t.scale, rot: t.rot, flipX: t.flipX || 1, opacity: t.opacity };
     this.saveDraft(false);
     alert(`◆ Keyframe saved at ${this.curSec.toFixed(1)}s!`);
   },
@@ -373,10 +486,20 @@ window.FRUXA_NLE = {
       if (f >= keys[i] && f <= keys[i + 1]) {
         const r = (f - keys[i]) / (keys[i + 1] - keys[i]);
         const a = t.keyframes[keys[i]], b = t.keyframes[keys[i + 1]];
-        return { x: a.x + (b.x - a.x) * r, y: a.y + (b.y - a.y) * r, scale: a.scale + (b.scale - a.scale) * r, rot: a.rot + (b.rot - a.rot) * r, tilt: (a.tilt||0) + ((b.tilt||0) - (a.tilt||0)) * r, flipX: a.flipX || 1, opacity: a.opacity + (b.opacity - a.opacity) * r };
+        return { x: a.x + (b.x - a.x) * r, y: a.y + (b.y - a.y) * r, scale: a.scale + (b.scale - a.scale) * r, rot: a.rot + (b.rot - a.rot) * r, flipX: a.flipX || 1, opacity: a.opacity + (b.opacity - a.opacity) * r };
       }
     }
     return t;
+  },
+  getCamAZ: function (camTrack, sec) {
+    const a = camTrack.camPathA || { x: 960, y: 540, scale: 1 };
+    const z = camTrack.camPathZ || a;
+    const r = Math.max(0, Math.min(1, (sec - camTrack.start) / Math.max(0.1, camTrack.dur)));
+    return {
+      x: a.x + (z.x - a.x) * r,
+      y: a.y + (z.y - a.y) * r,
+      scale: a.scale + (z.scale - a.scale) * r
+    };
   },
   drawStageTo: function (c, w, h, sec) {
     c.save();
@@ -388,15 +511,12 @@ window.FRUXA_NLE = {
     const camTrack = this.tracks.find(t => t.type === "cam" && sec >= t.start && sec <= t.start + t.dur);
     const camEditing = (w === 1920 && !this.playing && this.tracks[this.selIdx] && this.tracks[this.selIdx].type === "cam");
     if (camTrack && !camEditing) {
-      const cp = this.getInterp(camTrack, f);
-      const tiltRad = (cp.tilt || 0) * Math.PI / 180;
-      c.translate(960 + (960 - cp.x), 540 + (540 - cp.y));
-      c.transform(1, Math.sin(tiltRad) * 0.25, Math.sin(tiltRad) * 0.25, Math.cos(tiltRad), 0, 0);
+      const cp = Object.keys(camTrack.keyframes || {}).length ? this.getInterp(camTrack, f) : this.getCamAZ(camTrack, sec);
+      c.translate(960, 540);
       c.scale(cp.scale || 1, cp.scale || 1);
-      c.rotate((cp.rot || 0) * Math.PI / 180);
-      c.translate(-960, -540);
-      }
-      this.tracks.forEach((t, idx) => {
+      c.translate(-(cp.x || 960), -(cp.y || 540));
+    }
+    this.tracks.forEach((t, idx) => {
       if (t.type === "cam" || sec < t.start || sec > t.start + t.dur) return;
       const p = this.getInterp(t, f);
       const localF = Math.round((sec - t.start) * this.fps);
@@ -436,17 +556,18 @@ window.FRUXA_NLE = {
       }
     });
     if (camEditing && camTrack) {
-      const cp = this.getInterp(camTrack, f);
-      const bw = 1920 / (cp.scale || 1), bh = 1080 / (cp.scale || 1);
-      const bx = cp.x - bw / 2, by = cp.y - bh / 2;
-      c.save();
-      c.strokeStyle = "#fde047"; c.lineWidth = 7;
-      c.strokeRect(bx, by, bw, bh);
-      c.fillStyle = "#fde047";
-      [[bx,by],[bx+bw,by],[bx,by+bh],[bx+bw,by+bh],[bx+bw/2,by]].forEach(([hx,hy])=>{
-        c.beginPath(); c.arc(hx, hy, 18, 0, Math.PI*2); c.fill();
-      });
-      c.restore();
+      const drawBox = (nodeObj, col, tag) => {
+        const bw = 1920 / (nodeObj.scale || 1), bh = 1080 / (nodeObj.scale || 1);
+        const bx = nodeObj.x - bw / 2, by = nodeObj.y - bh / 2;
+        c.save();
+        c.strokeStyle = col; c.lineWidth = 6;
+        c.strokeRect(bx, by, bw, bh);
+        c.fillStyle = col; c.font = "bold 36px system-ui";
+        c.fillText("Path " + tag, bx + 16, by + 44);
+        c.restore();
+      };
+      if (camTrack.camPathA) drawBox(camTrack.camPathA, "#fde047", "A");
+      if (camTrack.camPathZ) drawBox(camTrack.camPathZ, "#38bdf8", "Z");
     }
     c.restore();
   },
@@ -489,4 +610,3 @@ window.FRUXA_NLE = {
     box.innerHTML = html;
   }
 };
-          
