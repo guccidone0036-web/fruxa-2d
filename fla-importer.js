@@ -11,19 +11,13 @@ window.FRUXA_FLA = {
       document.head.appendChild(s);
     });
   },
-  drawVectorNode: function (doc, symbolsMap, bitmapsMap, ctx, depth) {
-    if (depth > 6) return false;
-    let drew = false;
+  compileXmlShapes: function (doc) {
     const fills = {};
     doc.querySelectorAll("FillStyle").forEach(fs => {
       const idx = fs.getAttribute("index");
       const sc = fs.querySelector("SolidColor");
-      const gf = fs.querySelector("LinearGradient, RadialGradient");
-      if (sc) fills[idx] = sc.getAttribute("color") || "#fbbf24";
-      else if (gf) {
-        const ge = gf.querySelector("GradientEntry");
-        fills[idx] = ge ? (ge.getAttribute("color") || "#f59e0b") : "#f59e0b";
-      } else fills[idx] = "#e2e8f0";
+      const gf = fs.querySelector("GradientEntry");
+      fills[idx] = sc ? (sc.getAttribute("color") || "#fbbf24") : (gf ? (gf.getAttribute("color") || "#f59e0b") : "#e2e8f0");
     });
     const strokes = {};
     doc.querySelectorAll("StrokeStyle").forEach(ss => {
@@ -31,87 +25,69 @@ window.FRUXA_FLA = {
       const sc = ss.querySelector("SolidColor");
       strokes[idx] = { color: sc ? (sc.getAttribute("color") || "#1e293b") : "#1e293b", w: Math.max(1, +(ss.getAttribute("weight") || 2)) };
     });
-
+    const ops = [];
     doc.querySelectorAll("Edge").forEach(ed => {
       const raw = ed.getAttribute("edges") || "";
       const f1 = ed.getAttribute("fillStyle1") || ed.getAttribute("fillStyle0");
       const st = ed.getAttribute("strokeStyle");
       const tokens = raw.match(/[!|/[\]()]|[+-]?\d*\.?\d+/g);
       if (!tokens || tokens.length < 3) return;
-      ctx.beginPath();
+      const path = new Path2D();
       let i = 0, cx = 0, cy = 0;
       while (i < tokens.length) {
         const tk = tokens[i];
         if (tk === "!" && i + 2 < tokens.length) {
           cx = parseFloat(tokens[i + 1]) / 20; cy = parseFloat(tokens[i + 2]) / 20;
-          ctx.moveTo(cx, cy); i += 3;
+          path.moveTo(cx, cy); i += 3;
         } else if ((tk === "|" || tk === "/") && i + 2 < tokens.length) {
           cx = parseFloat(tokens[i + 1]) / 20; cy = parseFloat(tokens[i + 2]) / 20;
-          ctx.lineTo(cx, cy); i += 3;
+          path.lineTo(cx, cy); i += 3;
         } else if ((tk === "[" || tk === "(") && i + 4 < tokens.length) {
           const qx = parseFloat(tokens[i + 1]) / 20, qy = parseFloat(tokens[i + 2]) / 20;
           cx = parseFloat(tokens[i + 3]) / 20; cy = parseFloat(tokens[i + 4]) / 20;
-          ctx.quadraticCurveTo(qx, qy, cx, cy); i += 5;
+          path.quadraticCurveTo(qx, qy, cx, cy); i += 5;
         } else i++;
       }
-      if (f1 && fills[f1]) { ctx.fillStyle = fills[f1]; ctx.fill(); drew = true; }
-      if (st && strokes[st]) { ctx.strokeStyle = strokes[st].color; ctx.lineWidth = strokes[st].w; ctx.stroke(); drew = true; }
+      ops.push({ path, fill: f1 ? fills[f1] : null, stroke: st ? strokes[st] : null });
     });
-
-    doc.querySelectorAll("DOMBitmapInstance").forEach(bi => {
-      const ref = bi.getAttribute("libraryItemName") || "";
-      const im = bitmapsMap[ref] || Object.values(bitmapsMap).find(x => ref.includes(x._short));
-      if (im && im.complete && im.naturalWidth > 0) {
-        const m = bi.querySelector("Matrix");
-        ctx.save();
-        if (m) ctx.transform(+(m.getAttribute("a")||1), +(m.getAttribute("b")||0), +(m.getAttribute("c")||0), +(m.getAttribute("d")||1), +(m.getAttribute("tx")||0), +(m.getAttribute("ty")||0));
-        ctx.drawImage(im, 0, 0);
-        ctx.restore();
-        drew = true;
-      }
+    const insts = [];
+    doc.querySelectorAll("DOMSymbolInstance, DOMBitmapInstance").forEach(el => {
+      const m = el.querySelector("Matrix");
+      insts.push({
+        isBmp: el.tagName === "DOMBitmapInstance",
+        ref: el.getAttribute("libraryItemName") || "",
+        m: m ? [+(m.getAttribute("a")||1), +(m.getAttribute("b")||0), +(m.getAttribute("c")||0), +(m.getAttribute("d")||1), +(m.getAttribute("tx")||0), +(m.getAttribute("ty")||0)] : null
+      });
     });
-
-    doc.querySelectorAll("DOMSymbolInstance").forEach(si => {
-      const ref = si.getAttribute("libraryItemName") || "";
-      const subDoc = symbolsMap[ref];
-      if (subDoc) {
-        const m = si.querySelector("Matrix");
-        ctx.save();
-        if (m) ctx.transform(+(m.getAttribute("a")||1), +(m.getAttribute("b")||0), +(m.getAttribute("c")||0), +(m.getAttribute("d")||1), +(m.getAttribute("tx")||0), +(m.getAttribute("ty")||0));
-        if (this.drawVectorNode(subDoc, symbolsMap, bitmapsMap, ctx, depth + 1)) drew = true;
-        ctx.restore();
-      }
-    });
-    return drew;
+    return { ops, insts };
   },
-  trimTransparent: function (srcCvs) {
-    const w = srcCvs.width, h = srcCvs.height;
-    const cx = srcCvs.getContext("2d", { willReadFrequently: true });
-    const d = cx.getImageData(0, 0, w, h).data;
-    let minX = w, minY = h, maxX = 0, maxY = 0, found = false;
-    for (let y = 0; y < h; y += 2) {
-      for (let x = 0; x < w; x += 2) {
-        if (d[(y * w + x) * 4 + 3] > 15) {
-          if (x < minX) minX = x; if (x > maxX) maxX = x;
-          if (y < minY) minY = y; if (y > maxY) maxY = y;
-          found = true;
-        }
-      }
+  renderCompiled: function (node, symbolsMap, bitmapsMap, ctx, depth) {
+    if (!node || depth > 5) return false;
+    let drew = false;
+    for (let i = 0; i < node.ops.length; i++) {
+      const op = node.ops[i];
+      if (op.fill) { ctx.fillStyle = op.fill; ctx.fill(op.path); drew = true; }
+      if (op.stroke) { ctx.strokeStyle = op.stroke.color; ctx.lineWidth = op.stroke.w; ctx.stroke(op.path); drew = true; }
     }
-    if (!found) return null;
-    const pad = 16;
-    minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
-    maxX = Math.min(w, maxX + pad); maxY = Math.min(h, maxY + pad);
-    const out = document.createElement("canvas");
-    out.width = Math.max(40, maxX - minX); out.height = Math.max(40, maxY - minY);
-    out.getContext("2d").drawImage(srcCvs, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
-    return out;
+    for (let i = 0; i < node.insts.length; i++) {
+      const ins = node.insts[i];
+      ctx.save();
+      if (ins.m) ctx.transform(ins.m[0], ins.m[1], ins.m[2], ins.m[3], ins.m[4], ins.m[5]);
+      if (ins.isBmp) {
+        const im = bitmapsMap[ins.ref] || Object.values(bitmapsMap).find(x => ins.ref.includes(x._short));
+        if (im && im.complete && im.naturalWidth > 0) { ctx.drawImage(im, 0, 0); drew = true; }
+      } else if (symbolsMap[ins.ref]) {
+        if (this.renderCompiled(symbolsMap[ins.ref], symbolsMap, bitmapsMap, ctx, depth + 1)) drew = true;
+      }
+      ctx.restore();
+    }
+    return drew;
   },
   importFiles: async function (inp) {
     const files = Array.from(inp.files || []);
     if (!files.length) return;
     const st = document.getElementById("flaStat");
-    if (st) st.textContent = `⏳ ${files.length} FLA/XFL files compile ho rahi hain...`;
+    if (st) st.textContent = `⚡ Fast loading ${files.length} FLA/XFL...`;
     const JSZip = await this.loadJSZip();
 
     for (const file of files) {
@@ -119,92 +95,109 @@ window.FRUXA_FLA = {
         const zip = await JSZip.loadAsync(file);
         const symbolsMap = {}, bitmapsMap = {}, rawImgs = [];
         let domXml = "";
+        const tasks = [];
         for (const path of Object.keys(zip.files)) {
           const entry = zip.files[path];
           if (entry.dir) continue;
-          if (/DOMDocument\.xml$/i.test(path)) domXml = await entry.async("text");
-          else if (/LIBRARY\/.*\.xml$/i.test(path)) {
-            const txt = await entry.async("text");
+          if (/DOMDocument\.xml$/i.test(path)) {
+            tasks.push(entry.async("text").then(t => { domXml = t; }));
+          } else if (/LIBRARY\/.*\.xml$/i.test(path)) {
             const symName = path.replace(/^.*LIBRARY\//i, "").replace(/\.xml$/i, "");
-            symbolsMap[symName] = new DOMParser().parseFromString(txt, "text/xml");
+            tasks.push(entry.async("text").then(txt => {
+              const doc = new DOMParser().parseFromString(txt, "text/xml");
+              symbolsMap[symName] = this.compileXmlShapes(doc);
+            }));
           } else if (/\.(png|jpg|jpeg|webp)$/i.test(path)) {
-            const b64 = await entry.async("base64");
-            const mime = /\.png$/i.test(path) ? "image/png" : "image/jpeg";
-            const im = new Image();
-            im.src = `data:${mime};base64,${b64}`;
-            await new Promise(r => { im.onload = r; im.onerror = r; });
-            if (im.width > 12) {
-              const sName = path.split("/").pop();
-              im._short = sName;
-              bitmapsMap[sName] = im;
-              rawImgs.push({ area: im.width * im.height, im });
-            }
+            tasks.push(entry.async("base64").then(b64 => new Promise(r => {
+              const mime = /\.png$/i.test(path) ? "image/png" : "image/jpeg";
+              const im = new Image();
+              im.onload = () => {
+                if (im.width > 12) {
+                  const sName = path.split("/").pop();
+                  im._short = sName;
+                  bitmapsMap[sName] = im;
+                  rawImgs.push({ area: im.width * im.height, im });
+                }
+                r();
+              };
+              im.onerror = r;
+              im.src = `data:${mime};base64,${b64}`;
+            })));
           }
         }
+        await Promise.all(tasks);
 
         const cleanName = file.name.replace(/\.(fla|xfl|zip)$/i, "");
-        const animFrames = [];
+        const compiledTimeline = [];
+        let maxF = 1;
         if (domXml) {
           const domDoc = new DOMParser().parseFromString(domXml, "text/xml");
           const layers = Array.from(domDoc.querySelectorAll("DOMTimeline > layers > DOMLayer"));
-          let maxF = 1;
           layers.forEach(l => l.querySelectorAll("DOMFrame").forEach(fr => {
             const end = (+(fr.getAttribute("index")||0)) + (+(fr.getAttribute("duration")||1));
             if (end > maxF) maxF = end;
           }));
-          const step = Math.max(1, Math.ceil(maxF / 36));
-          for (let fIdx = 0; fIdx < maxF; fIdx += step) {
-            const c = document.createElement("canvas"); c.width = 1280; c.height = 1280;
-            const cx = c.getContext("2d");
-            cx.translate(640, 640);
-            let any = false;
-            for (let li = layers.length - 1; li >= 0; li--) {
-              const frames = Array.from(layers[li].querySelectorAll("DOMFrame"));
-              const curF = frames.find(fr => {
-                const s = +(fr.getAttribute("index")||0), d = +(fr.getAttribute("duration")||1);
-                return fIdx >= s && fIdx < s + d;
-              });
-              if (curF && this.drawVectorNode(curF, symbolsMap, bitmapsMap, cx, 0)) any = true;
-            }
-            if (any) {
-              const trimmed = this.trimTransparent(c) || c;
-              const im = new Image(); im.src = trimmed.toDataURL("image/png");
-              await new Promise(r => { im.onload = r; });
-              animFrames.push(im);
-            }
+          for (let li = layers.length - 1; li >= 0; li--) {
+            const fList = Array.from(layers[li].querySelectorAll("DOMFrame")).map(fr => ({
+              s: +(fr.getAttribute("index")||0),
+              d: +(fr.getAttribute("duration")||1),
+              node: this.compileXmlShapes(fr)
+            }));
+            if (fList.length) compiledTimeline.push(fList);
           }
         }
 
-        if (!animFrames.length && Object.keys(symbolsMap).length) {
-          const mainKey = Object.keys(symbolsMap).sort((a, b) => (symbolsMap[b].querySelectorAll("Edge").length) - (symbolsMap[a].querySelectorAll("Edge").length))[0];
-          const c = document.createElement("canvas"); c.width = 1280; c.height = 1280;
-          const cx = c.getContext("2d"); cx.translate(640, 640);
-          if (this.drawVectorNode(symbolsMap[mainKey], symbolsMap, bitmapsMap, cx, 0)) {
-            const trimmed = this.trimTransparent(c) || c;
-            const im = new Image(); im.src = trimmed.toDataURL("image/png");
-            await new Promise(r => { im.onload = r; });
-            animFrames.push(im);
-          }
-        }
-
-        if (!animFrames.length && rawImgs.length) {
+        const fallbackKey = Object.keys(symbolsMap).sort((a, b) => (symbolsMap[b].ops.length) - (symbolsMap[a].ops.length))[0] || "";
+        const thumbCvs = document.createElement("canvas"); thumbCvs.width = 160; thumbCvs.height = 160;
+        const tcx = thumbCvs.getContext("2d"); tcx.translate(80, 80); tcx.scale(0.22, 0.22);
+        if (compiledTimeline.length) {
+          compiledTimeline.forEach(fl => { const f0 = fl.find(x => 0 >= x.s && 0 < x.s + x.d) || fl[0]; if (f0) this.renderCompiled(f0.node, symbolsMap, bitmapsMap, tcx, 0); });
+        } else if (fallbackKey) {
+          this.renderCompiled(symbolsMap[fallbackKey], symbolsMap, bitmapsMap, tcx, 0);
+        } else if (rawImgs.length) {
           rawImgs.sort((a, b) => b.area - a.area);
-          rawImgs.slice(0, 24).forEach(x => animFrames.push(x.im));
+          tcx.drawImage(rawImgs[0].im, -300, -300, 600, 600);
         }
+        const thumbImg = new Image(); thumbImg.src = thumbCvs.toDataURL();
 
-        if (animFrames.length) {
-          this.library.push({
-            id: "fla_" + Date.now() + Math.random(),
-            name: cleanName,
-            img: animFrames[0],
-            animFrames,
-            frames: Math.max(60, animFrames.length * 3)
-          });
-        }
+        const livePlayer = {
+          isLiveFla: true,
+          maxF: Math.max(1, maxF),
+          drawAt: (c, localF, iw, ih) => {
+            c.save();
+            c.scale(iw / 700, ih / 700);
+            const fIdx = localF % Math.max(1, maxF);
+            let drew = false;
+            if (compiledTimeline.length) {
+              for (let li = 0; li < compiledTimeline.length; li++) {
+                const fl = compiledTimeline[li];
+                const curF = fl.find(x => fIdx >= x.s && fIdx < x.s + x.d) || fl[fl.length - 1];
+                if (curF && this.renderCompiled(curF.node, symbolsMap, bitmapsMap, c, 0)) drew = true;
+              }
+            }
+            if (!drew && fallbackKey) {
+              drew = this.renderCompiled(symbolsMap[fallbackKey], symbolsMap, bitmapsMap, c, 0);
+            }
+            if (!drew && rawImgs.length) {
+              const im = rawImgs[Math.floor(localF / 3) % rawImgs.length].im;
+              c.drawImage(im, -iw / 2, -ih / 2, iw, ih);
+            }
+            c.restore();
+          }
+        };
+
+        this.library.push({
+          id: "fla_" + Date.now() + Math.random(),
+          name: cleanName,
+          img: thumbImg,
+          liveFla: livePlayer,
+          animFrames: [],
+          frames: Math.max(60, maxF)
+        });
       } catch (e) {}
     }
     inp.value = "";
-    if (st) st.textContent = `✅ ${this.library.length} Ready Animated Characters loaded!`;
+    if (st) st.textContent = `✅ ${this.library.length} Ready Animated Characters!`;
     this.renderLibrary();
   },
   toggleSel: function (i) {
@@ -233,7 +226,7 @@ window.FRUXA_FLA = {
       <div style="background:${this.selSet.has(i)?'#1e1b4b':'#0f172a'};border:1px solid ${this.selSet.has(i)?'#fde047':'#334155'};border-radius:10px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:6px">
         <input type="checkbox" ${this.selSet.has(i)?"checked":""} onchange="FRUXA_FLA.toggleSel(${i})" style="accent-color:#fde047;width:16px;height:16px">
         <img src="${c.img ? c.img.src : ''}" style="width:32px;height:32px;object-fit:contain;background:#020617;border-radius:6px">
-        <span style="font-size:11.5px;font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.name} (${c.animFrames.length}f)</span>
+        <span style="font-size:11.5px;font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.name}</span>
         <button class="btn btn-grn" style="padding:6px 10px;font-size:11px" onclick="FRUXA_NLE.addClip('char','${c.name.replace(/'/g,"")}',${i})">+ Stage</button>
         <button class="btn btn-red" style="padding:6px 8px" onclick="FRUXA_FLA.delOne(${i})">🗑️</button>
       </div>`).join("");
