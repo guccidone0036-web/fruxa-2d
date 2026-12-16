@@ -336,12 +336,11 @@ window.FRUXA_NLE = {
       camPathZ: type === "cam" ? { x: 960, y: 540, scale: 1.45 } : null,
       camEditNode: "A"
     });
-    this.selectLayer(this.tracks.length - 1);
-    this.syncTimelineEnd();
-    if (type === "vid" && item && item.vid) {
-      item.vid.currentTime = 0.05;
-      item.vid.onseeked = () => this.requestDraw();
-    }
+    if (type === "bg") {
+      const bgItem = this.tracks.pop();
+      this.tracks.unshift(bgItem);
+      this.selectLayer(0);
+    } else this.selectLayer(this.tracks.length - 1);
     this.queueSave(); this.renderTracks(); this.requestDraw();
   },
   closeAllPanels: function () {
@@ -943,4 +942,31 @@ window.FRUXA_NLE = {
     html += `</div>`;
     box.innerHTML = html;
   }
+};
+window.addEventListener("visibilitychange", () => {
+  if (!document.hidden && window.FRUXA_NLE) {
+    FRUXA_NLE.seek(FRUXA_NLE.curSec, false);
+    setTimeout(() => FRUXA_NLE.requestDraw(), 120);
+  }
+});
+window.addEventListener("focus", () => {
+  if (window.FRUXA_NLE) FRUXA_NLE.requestDraw();
+});
+FRUXA_NLE.scrubEvent = function (e) {
+  if (e.target && e.target.closest && e.target.closest(".clip-bar") && e.type === "click") return;
+  const box = document.getElementById("nleTracks");
+  if (!box) return;
+  if (e.type === "touchstart" && e.touches) {
+    this._scStartX = e.touches[0].clientX;
+    this._scStartY = e.touches[0].clientY;
+  } else if (e.type === "touchmove" && e.touches) {
+    const dx = Math.abs(e.touches[0].clientX - (this._scStartX || 0));
+    const dy = Math.abs(e.touches[0].clientY - (this._scStartY || 0));
+    if (dy > dx) return;
+    if (e.cancelable) e.preventDefault();
+  }
+  const r = box.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const ratio = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+  this.seek(ratio * this.totalSec, true);
 };
