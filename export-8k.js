@@ -10,26 +10,15 @@ window.FRUXA_2D_EXPORT = {
     const sec = Math.floor(s % 60);
     return `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
   },
-  patchDurationMetadata: async function (blob, durationSec) {
-    try {
-      const buf = await blob.arrayBuffer();
-      const u8 = new Uint8Array(buf);
-      const dv = new DataView(buf);
-      for (let i = 0; i < u8.length - 32; i++) {
-        if (u8[i] === 0x6D && u8[i + 1] === 0x76 && u8[i + 2] === 0x68 && u8[i + 3] === 0x64) {
-          const ver = u8[i + 4];
-          if (ver === 0) {
-            const scale = dv.getUint32(i + 16);
-            if (scale > 0) dv.setUint32(i + 20, Math.round(durationSec * scale));
-          } else if (ver === 1) {
-            const scale = dv.getUint32(i + 24);
-            if (scale > 0) dv.setBigUint64(i + 28, BigInt(Math.round(durationSec * scale)));
-          }
-          break;
-        }
-      }
-      return new Blob([buf], { type: "video/mp4" });
-    } catch (e) { return blob; }
+  loadMp4Muxer: function () {
+    return new Promise((res) => {
+      if (window.Mp4Muxer) return res(window.Mp4Muxer);
+      const s = document.createElement("script");
+      s.src = ["https:", "", "cdn.jsdelivr.net", "npm", "mp4-muxer@5.1.3", "build", "mp4-muxer.min.js"].join("/");
+      s.onload = () => res(window.Mp4Muxer);
+      s.onerror = () => res(null);
+      document.head.appendChild(s);
+    });
   },
   openModal: function () {
     document.getElementById("expModal").style.display = "grid";
@@ -84,42 +73,91 @@ window.FRUXA_2D_EXPORT = {
     off.width = w; off.height = h;
     const ctx = off.getContext("2d", { alpha: false });
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "medium";
-
-    const stream = off.captureStream(0);
-    const vTrack = stream.getVideoTracks()[0];
-    const mimes = ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
-    const mime = mimes.find(m => MediaRecorder.isTypeSupported(m)) || "video/webm";
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bps });
-    this.rec = rec;
-    const chunks = [];
-    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-    rec.onstop = async () => {
-      if (this.cancelled) return;
-      const rawBlob = new Blob(chunks, { type: "video/mp4" });
-      const fixedBlob = await this.patchDurationMetadata(rawBlob, activeDur);
-      document.getElementById("expModal").style.display = "none";
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(fixedBlob);
-      a.download = `fruxa-2d-${h}p-${this.mbps}mbps.mp4`;
-      a.click();
-    };
-
-    rec.start(250);
     const bar = document.getElementById("expProgFill"), pctLbl = document.getElementById("expProgPct");
     const totalFrames = Math.max(1, Math.ceil(activeDur * fps));
 
+    const MuxerLib = await this.loadMp4Muxer();
+    if (MuxerLib && window.VideoEncoder && window.VideoFrame) {
+      try {
+        const target = new MuxerLib.ArrayBufferTarget();
+        const muxer = new MuxerLib.Muxer({
+          target,
+          video: { codec: "avc", width: w, height: h },
+          firstTimestampBehavior: "offset",
+          fastStart: "in-memory"
+        });
+        const enc = new VideoEncoder({
+          output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+          error: () => {}
+        });
+        const candidates = w > 2560
+          ? ["avc1.420033", "avc1.4d0033", "avc1.640033"]
+          : ["avc1.420028", "avc1.42E02A", "avc1.4d002a"];
+        let chosenCodec = candidates[0];
+        for (const c of candidates) {
+          const sup = await VideoEncoder.isConfigSupported({ codec: c, width: w, height: h, bitrate: bps, framerate: fps, bitrateMode: "constant" });
+          if (sup && sup.supported) { chosenCodec = c; break; }
+        }
+        enc.configure({
+          codec: chosenCodec,
+          width: w,
+          height: h,
+          bitrate: bps,
+          bitrateMode: "constant",
+          framerate: fps,
+          latencyMode: "realtime"
+        });
+
+        const frameDurUs = Math.round(1000000 / fps);
+        for (let f = 0; f < totalFrames; f++) {
+          if (this.cancelled) { try { enc.close(); } catch (e) {} return; }
+          FRUXA_NLE.drawStageTo(ctx, w, h, f / fps);
+          const vf = new VideoFrame(off, { timestamp: f * frameDurUs, duration: frameDurUs });
+          enc.encode(vf, { keyFrame: f === 0 || f % fps === 0 });
+          vf.close();
+          if (f % 4 === 0) {
+            const pct = Math.min(99, Math.round((f / totalFrames) * 100));
+            if (bar) bar.style.width = pct + "%";
+            if (pctLbl) pctLbl.textContent = pct + "%";
+            await new Promise(r => setTimeout(r, 0));
+          }
+        }
+        await enc.flush();
+        enc.close();
+        muxer.finalize();
+        if (bar) bar.style.width = "100%";
+        if (pctLbl) pctLbl.textContent = "100%";
+        document.getElementById("expModal").style.display = "none";
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([target.buffer], { type: "video/mp4" }));
+        a.download = `fruxa-2d-${h}p-${this.mbps}mbps.mp4`;
+        a.click();
+        return;
+      } catch (e) {}
+    }
+
+    const stream = off.captureStream(fps);
+    const rec = new MediaRecorder(stream, { mimeType: "video/webm", videoBitsPerSecond: bps });
+    this.rec = rec;
+    const chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      if (this.cancelled) return;
+      document.getElementById("expModal").style.display = "none";
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(chunks, { type: "video/mp4" }));
+      a.download = `fruxa-2d-${h}p-${this.mbps}mbps.mp4`;
+      a.click();
+    };
+    rec.start();
     for (let f = 0; f <= totalFrames; f++) {
       if (this.cancelled) return;
       FRUXA_NLE.drawStageTo(ctx, w, h, f / fps);
-      if (vTrack && vTrack.requestFrame) vTrack.requestFrame();
-      if (f % 4 === 0 || f === totalFrames) {
-        const pct = Math.min(100, Math.round((f / totalFrames) * 100));
-        if (bar) bar.style.width = pct + "%";
-        if (pctLbl) pctLbl.textContent = pct + "%";
-        await new Promise(r => setTimeout(r, 0));
-      }
+      const pct = Math.min(100, Math.round((f / totalFrames) * 100));
+      if (bar) bar.style.width = pct + "%";
+      if (pctLbl) pctLbl.textContent = pct + "%";
+      await new Promise(r => setTimeout(r, Math.round(1000 / fps)));
     }
     if (!this.cancelled && rec.state !== "inactive") rec.stop();
   }
 };
-        
