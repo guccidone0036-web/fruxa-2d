@@ -7,7 +7,8 @@ window.FRUXA_FLA = {
     return new Promise((res, rej) => {
       if (window.JSZip) return res(window.JSZip);
       const s = document.createElement("script");
-      s.src = "https://cloudflare.com";
+      const cdn = "https://cloudflare.com";
+s.src = "https://" + cdn;
       s.onload = () => res(window.JSZip);
       s.onerror = rej;
       document.head.appendChild(s);
