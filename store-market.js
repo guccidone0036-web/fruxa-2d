@@ -1,11 +1,26 @@
 window.FRUXA_STORE = {
   adminEmail: "guccidone0036@gmail.com",
+  adminPass: "fruxa@2026",
   upiId: "fruxastudio@okaxis",
   payeeName: "Fruxa Animation Store",
   pendingItem: null,
+  editTarget: null,
   isAdmin: function () {
+    if (localStorage.getItem("f2d_admin_unlocked") === "1") return true;
     const em = (localStorage.getItem("f2d_user_email") || "").toLowerCase();
-    return em === this.adminEmail || (window.FRUXA_2D_CFG && FRUXA_2D_CFG.ADMIN_EMAIL && em === FRUXA_2D_CFG.ADMIN_EMAIL.toLowerCase());
+    return em === this.adminEmail || (window.FRUXA_2D_CFG && Object.values(FRUXA_2D_CFG).some(v => String(v).toLowerCase() === em));
+  },
+  toggleAdminPass: function () {
+    if (this.isAdmin()) {
+      localStorage.removeItem("f2d_admin_unlocked");
+      this.renderStore();
+      return;
+    }
+    const p = prompt("Admin Password daalein:");
+    if (p === this.adminPass) {
+      localStorage.setItem("f2d_admin_unlocked", "1");
+      this.renderStore();
+    } else if (p !== null) alert("❌ Galat Password!");
   },
   getTokenKey: function () {
     const em = localStorage.getItem("f2d_user_email") || "guest";
@@ -95,7 +110,7 @@ window.FRUXA_STORE = {
       this.unlockItem(this.pendingItem.item.id);
       document.getElementById("payModal").style.display = "none";
       this.renderStore();
-      alert(`✅ "${this.pendingItem.item.name}" Unlock ho gaya hai! Ab aap ise Stage par add ya Gallery mein download kar sakte hain.`);
+      alert(`✅ "${this.pendingItem.item.name}" Unlock ho gaya hai!`);
     }
   },
   useAsset: async function (catIdx, itemIdx, downloadOnly) {
@@ -117,11 +132,25 @@ window.FRUXA_STORE = {
     }
 
     if (row.type === "aud") {
-      if (!item.url) return alert(`🎵 "${item.name}" ke liye Admin se audio file link/upload karein.`);
+      if (!item.url) return alert(`🎵 "${item.name}" mein pehle Admin se MP3/WAV file upload karein.`);
       if (window.FRUXA_2D_AUDIO) {
         FRUXA_2D_AUDIO.tracks.push({ name: item.name, url: item.url });
         FRUXA_2D_AUDIO.useTrack(FRUXA_2D_AUDIO.tracks.length - 1);
       }
+    } else if (item.url && /^data:video|\.mp4|\.webm/i.test(item.url)) {
+      const vid = document.createElement("video");
+      vid.src = item.url; vid.muted = true; vid.playsInline = true;
+      await new Promise(r => { vid.onloadedmetadata = r; vid.onerror = r; });
+      FRUXA_NLE.tracks.push({
+        id: "trk_" + Date.now(), type: "vid", label: "⭐ " + item.name,
+        item: { name: item.name, vid, dur: vid.duration || 5 },
+        start: +FRUXA_NLE.curSec.toFixed(1), dur: Math.max(2, +(vid.duration || 5).toFixed(1)),
+        x: 960, y: 540, scale: 1, rot: 0, flipX: 1, chroma: "none", blend: "source-over",
+        animIn: "none", animLoop: "none", animOut: "none", cropMask: "none", speed: 1, pingPong: false,
+        fxBright: 100, fxCont: 100, fxSat: 100, fxBlur: 0, opacity: 1, keyframes: {}
+      });
+      FRUXA_NLE.selectLayer(FRUXA_NLE.tracks.length - 1);
+      FRUXA_NLE.syncTimelineEnd(); FRUXA_NLE.renderTracks(); FRUXA_NLE.requestDraw();
     } else {
       const im = new Image();
       if (item.url) { im.crossOrigin = "anonymous"; im.src = item.url; }
@@ -141,14 +170,31 @@ window.FRUXA_STORE = {
           start: row.type === "bg" ? 0 : +FRUXA_NLE.curSec.toFixed(1),
           dur: row.type === "bg" ? FRUXA_NLE.totalSec : 5,
           x: 960, y: 540, scale: 1, rot: 0, flipX: 1, chroma: "none", blend: "source-over",
-          animIn: "none", animLoop: "none", animOut: "none",
+          animIn: "none", animLoop: "none", animOut: "none", cropMask: "none", speed: 1, pingPong: false,
           fxBright: 100, fxCont: 100, fxSat: 100, fxBlur: 0, opacity: 1, keyframes: {}
         });
-        FRUXA_NLE.selIdx = FRUXA_NLE.tracks.length - 1;
+        FRUXA_NLE.selectLayer(FRUXA_NLE.tracks.length - 1);
         FRUXA_NLE.syncTimelineEnd(); FRUXA_NLE.renderTracks(); FRUXA_NLE.requestDraw();
       }
     }
     document.getElementById("storeModal").style.display = "none";
+  },
+  adminPickFile: function (cIdx, iIdx, inp) {
+    const f = inp.files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      const cat = this.loadCatalog();
+      cat[cIdx].items[iIdx].url = rd.result;
+      try {
+        this.saveCatalog(cat);
+        this.renderStore();
+        alert(`✅ "${f.name}" is item mein save ho gayi!`);
+      } catch (e) {
+        alert("⚠️ File badi hai! Kripya URL paste karein ya chhoti file chunein.");
+      }
+    };
+    rd.readAsDataURL(f);
   },
   adminEditItem: function (cIdx, iIdx) {
     const cat = this.loadCatalog();
@@ -157,7 +203,7 @@ window.FRUXA_STORE = {
     if (nName === null) return;
     const nPrice = prompt("Price daalein (0 = FREE):", it.price);
     if (nPrice === null) return;
-    const nUrl = prompt("Asset File URL / Data link (ya khali chhodein):", it.url || "");
+    const nUrl = prompt("File URL link (ya khali chhodein aur 📁 button se file upload karein):", it.url || "");
     it.name = nName.trim() || it.name;
     it.price = Math.max(0, +nPrice || 0);
     if (nUrl !== null) it.url = nUrl.trim();
@@ -170,18 +216,25 @@ window.FRUXA_STORE = {
     this.saveCatalog(cat);
     this.renderStore();
   },
+  adminDelRow: function (cIdx) {
+    if (!confirm("Kya ye poora section delete karna hai?")) return;
+    const cat = this.loadCatalog();
+    cat.splice(cIdx, 1);
+    this.saveCatalog(cat);
+    this.renderStore();
+  },
   adminAddItem: function (cIdx) {
     const name = prompt("Naye asset ka naam:");
     if (!name) return;
     const price = Math.max(0, +(prompt("Price (0 = FREE):", "20") || 0));
-    const url = prompt("File URL (PNG / MP4 / MP3):", "") || "";
+    const url = prompt("File URL (ya baad mein 📁 se upload karein):", "") || "";
     const cat = this.loadCatalog();
     cat[cIdx].items.push({ id: "it_" + Date.now(), name: name.trim(), price, url: url.trim(), preview: "⭐" });
     this.saveCatalog(cat);
     this.renderStore();
   },
   adminAddRow: function () {
-    const title = prompt("Nayi Category Row ka naam (e.g. Raja Animation):");
+    const title = prompt("Naye Section / Category ka naam (e.g. Raja Animation):");
     if (!title) return;
     const type = prompt("Type likhein (char / bg / aud):", "char") || "char";
     const cat = this.loadCatalog();
@@ -191,10 +244,14 @@ window.FRUXA_STORE = {
   },
   adminSetUpi: function () {
     const u = prompt("Apni UPI ID daalein (PhonePe / GPay / UPI):", this.upiId);
-    if (!u) return;
-    this.upiId = u.trim();
-    localStorage.setItem("f2d_store_upi", this.upiId);
-    alert("✅ UPI ID update ho gayi: " + this.upiId);
+    if (u) {
+      this.upiId = u.trim();
+      localStorage.setItem("f2d_store_upi", this.upiId);
+    }
+    const q = prompt("Apna Custom QR Image URL daalein (ya Auto-QR ke liye khali chhodein):", localStorage.getItem("f2d_custom_qr") || "");
+    if (q !== null) localStorage.setItem("f2d_custom_qr", q.trim());
+    this.renderStore();
+    alert("✅ Payment UPI & QR Settings update ho gayi!");
   },
   renderStore: function () {
     const box = document.getElementById("storeBody");
@@ -202,16 +259,21 @@ window.FRUXA_STORE = {
     const cat = this.loadCatalog();
     const admin = this.isAdmin();
     const unlockedList = this.getUnlocked();
-    let html = admin ? `
-      <div style="display:flex;gap:5px;margin-bottom:8px;flex-wrap:wrap">
-        <button class="btn btn-org" onclick="FRUXA_STORE.adminAddRow()">+ Add Category Row</button>
-        <button class="btn btn-purp" onclick="FRUXA_STORE.adminSetUpi()">⚙️ Change UPI (${this.upiId})</button>
-      </div>` : "";
+    let html = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:5px;flex-wrap:wrap">
+      ${admin ? `<div style="display:flex;gap:4px;flex-wrap:wrap">
+        <button class="btn btn-org" onclick="FRUXA_STORE.adminAddRow()">+ Add Section</button>
+        <button class="btn btn-purp" onclick="FRUXA_STORE.adminSetUpi()">⚙️ UPI & QR</button>
+      </div>` : `<span></span>`}
+      <button class="btn" style="font-size:9px;padding:3px 8px" onclick="FRUXA_STORE.toggleAdminPass()">${admin ? '🔓 Admin ON' : '🔐 Admin'}</button>
+    </div>`;
     html += cat.map((row, cIdx) => `
       <div style="background:#080d24;border:1.5px solid ${row.color};border-radius:14px;padding:8px;margin-bottom:10px">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:4px">
           <span style="background:${row.color};color:#020617;font-weight:800;font-size:11px;padding:2px 10px;border-radius:999px">✨ ${row.title} ✨</span>
-          ${admin ? `<button class="btn btn-grn" onclick="FRUXA_STORE.adminAddItem(${cIdx})">+ Item</button>` : ""}
+          ${admin ? `<div style="display:flex;gap:4px">
+            <button class="btn btn-grn" onclick="FRUXA_STORE.adminAddItem(${cIdx})">+ Item</button>
+            <button class="btn btn-red" onclick="FRUXA_STORE.adminDelRow(${cIdx})">🗑️</button>
+          </div>` : ""}
         </div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
           ${row.items.map((it, iIdx) => {
@@ -221,16 +283,17 @@ window.FRUXA_STORE = {
               : (isOpen ? `<span style="background:#38bdf8;color:#020617;padding:2px 6px;border-radius:999px;font-weight:800;font-size:9px">UNLOCKED</span>`
               : `<span style="background:#facc15;color:#020617;padding:2px 7px;border-radius:999px;font-weight:800;font-size:9.5px">₹${it.price}</span>`);
             return `<div style="background:#0f172a;border:1px solid ${isOpen ? '#34d399' : '#6366f1'};border-radius:10px;padding:6px;text-align:center;display:flex;flex-direction:column;gap:4px">
-              <div style="font-size:22px">${it.url && /\.(png|jpg|webp)/i.test(it.url) ? `<img src="${it.url}" style="width:42px;height:42px;object-fit:contain">` : it.preview}</div>
+              <div style="font-size:22px">${it.url && /^data:image|\.(png|jpg|webp)/i.test(it.url) ? `<img src="${it.url}" style="width:42px;height:42px;object-fit:contain">` : it.preview}</div>
               <div style="font-size:10px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${it.name}</div>
               <div>${badge}</div>
               <div style="display:flex;gap:3px;justify-content:center;margin-top:2px">
                 <button class="btn ${isOpen ? 'btn-grn' : 'btn-org'}" style="padding:3px 6px;font-size:9px" onclick="FRUXA_STORE.useAsset(${cIdx},${iIdx},false)">${isOpen ? '+ Stage' : 'Buy'}</button>
-                ${isOpen ? `<button class="btn" style="padding:3px 5px;font-size:9px" title="Save to Gallery" onclick="FRUXA_STORE.useAsset(${cIdx},${iIdx},true)">⬇️</button>` : ""}
+                ${isOpen ? `<button class="btn" style="padding:3px 5px;font-size:9px" onclick="FRUXA_STORE.useAsset(${cIdx},${iIdx},true)">⬇️</button>` : ""}
               </div>
-              ${admin ? `<div style="display:flex;gap:3px;justify-content:center;margin-top:2px">
-                <button class="btn" style="padding:2px 5px;font-size:8px" onclick="FRUXA_STORE.adminEditItem(${cIdx},${iIdx})">✏️</button>
-                <button class="btn btn-red" style="padding:2px 5px;font-size:8px" onclick="FRUXA_STORE.adminDelItem(${cIdx},${iIdx})">🗑️</button>
+              ${admin ? `<div style="display:flex;gap:2px;justify-content:center;margin-top:2px">
+                <label class="btn btn-grn" style="padding:2px 4px;font-size:8px">📁<input type="file" hidden onchange="FRUXA_STORE.adminPickFile(${cIdx},${iIdx},this)"></label>
+                <button class="btn" style="padding:2px 4px;font-size:8px" onclick="FRUXA_STORE.adminEditItem(${cIdx},${iIdx})">✏️</button>
+                <button class="btn btn-red" style="padding:2px 4px;font-size:8px" onclick="FRUXA_STORE.adminDelItem(${cIdx},${iIdx})">🗑️</button>
               </div>` : ""}
             </div>`;
           }).join("")}
@@ -239,4 +302,4 @@ window.FRUXA_STORE = {
     box.innerHTML = html;
   }
 };
-                                        
+              
