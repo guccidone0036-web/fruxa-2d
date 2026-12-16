@@ -19,17 +19,10 @@ window.FRUXA_FLA = {
       const gf = fs.querySelector("GradientEntry");
       fills[idx] = sc ? (sc.getAttribute("color") || "#fbbf24") : (gf ? (gf.getAttribute("color") || "#f59e0b") : "#e2e8f0");
     });
-    const strokes = {};
-    doc.querySelectorAll("StrokeStyle").forEach(ss => {
-      const idx = ss.getAttribute("index");
-      const sc = ss.querySelector("SolidColor");
-      strokes[idx] = { color: sc ? (sc.getAttribute("color") || "#1e293b") : "#1e293b", w: Math.max(1, +(ss.getAttribute("weight") || 2)) };
-    });
     const ops = [];
     doc.querySelectorAll("Edge").forEach(ed => {
       const raw = ed.getAttribute("edges") || "";
       const f1 = ed.getAttribute("fillStyle1") || ed.getAttribute("fillStyle0");
-      const st = ed.getAttribute("strokeStyle");
       const tokens = raw.match(/[!|/[\]()]|[+-]?\d*\.?\d+/g);
       if (!tokens || tokens.length < 3) return;
       const path = new Path2D();
@@ -48,7 +41,7 @@ window.FRUXA_FLA = {
           path.quadraticCurveTo(qx, qy, cx, cy); i += 5;
         } else i++;
       }
-      ops.push({ path, fill: f1 ? fills[f1] : null, stroke: st ? strokes[st] : null });
+      ops.push({ path, fill: f1 ? fills[f1] : "#fbbf24" });
     });
     const insts = [];
     doc.querySelectorAll("DOMSymbolInstance, DOMBitmapInstance").forEach(el => {
@@ -62,12 +55,12 @@ window.FRUXA_FLA = {
     return { ops, insts };
   },
   renderCompiled: function (node, symbolsMap, bitmapsMap, ctx, depth) {
-    if (!node || depth > 5) return false;
+    if (!node || depth > 4) return false;
     let drew = false;
     for (let i = 0; i < node.ops.length; i++) {
-      const op = node.ops[i];
-      if (op.fill) { ctx.fillStyle = op.fill; ctx.fill(op.path); drew = true; }
-      if (op.stroke) { ctx.strokeStyle = op.stroke.color; ctx.lineWidth = op.stroke.w; ctx.stroke(op.path); drew = true; }
+      ctx.fillStyle = node.ops[i].fill;
+      ctx.fill(node.ops[i].path);
+      drew = true;
     }
     for (let i = 0; i < node.insts.length; i++) {
       const ins = node.insts[i];
@@ -87,7 +80,7 @@ window.FRUXA_FLA = {
     const files = Array.from(inp.files || []);
     if (!files.length) return;
     const st = document.getElementById("flaStat");
-    if (st) st.textContent = `⚡ Fast loading ${files.length} FLA/XFL...`;
+    if (st) st.textContent = `⚡ Instant loading ${files.length} FLA...`;
     const JSZip = await this.loadJSZip();
 
     for (const file of files) {
@@ -95,37 +88,21 @@ window.FRUXA_FLA = {
         const zip = await JSZip.loadAsync(file);
         const symbolsMap = {}, bitmapsMap = {}, rawImgs = [];
         let domXml = "";
-        const tasks = [];
         for (const path of Object.keys(zip.files)) {
           const entry = zip.files[path];
-          if (entry.dir) continue;
-          if (/DOMDocument\.xml$/i.test(path)) {
-            tasks.push(entry.async("text").then(t => { domXml = t; }));
-          } else if (/LIBRARY\/.*\.xml$/i.test(path)) {
+          if (entry.dir || /Duplicate Items|Tween/i.test(path)) continue;
+          if (/DOMDocument\.xml$/i.test(path)) domXml = await entry.async("text");
+          else if (/LIBRARY\/.*\.xml$/i.test(path)) {
             const symName = path.replace(/^.*LIBRARY\//i, "").replace(/\.xml$/i, "");
-            tasks.push(entry.async("text").then(txt => {
-              const doc = new DOMParser().parseFromString(txt, "text/xml");
-              symbolsMap[symName] = this.compileXmlShapes(doc);
-            }));
+            const txt = await entry.async("text");
+            symbolsMap[symName] = this.compileXmlShapes(new DOMParser().parseFromString(txt, "text/xml"));
           } else if (/\.(png|jpg|jpeg|webp)$/i.test(path)) {
-            tasks.push(entry.async("base64").then(b64 => new Promise(r => {
-              const mime = /\.png$/i.test(path) ? "image/png" : "image/jpeg";
-              const im = new Image();
-              im.onload = () => {
-                if (im.width > 12) {
-                  const sName = path.split("/").pop();
-                  im._short = sName;
-                  bitmapsMap[sName] = im;
-                  rawImgs.push({ area: im.width * im.height, im });
-                }
-                r();
-              };
-              im.onerror = r;
-              im.src = `data:${mime};base64,${b64}`;
-            })));
+            const b64 = await entry.async("base64");
+            const im = new Image();
+            await new Promise(r => { im.onload = r; im.onerror = r; im.src = `data:image/png;base64,${b64}`; });
+            if (im.width > 12) { im._short = path.split("/").pop(); bitmapsMap[im._short] = im; rawImgs.push(im); }
           }
         }
-        await Promise.all(tasks);
 
         const cleanName = file.name.replace(/\.(fla|xfl|zip)$/i, "");
         const compiledTimeline = [];
@@ -139,89 +116,54 @@ window.FRUXA_FLA = {
           }));
           for (let li = layers.length - 1; li >= 0; li--) {
             const fList = Array.from(layers[li].querySelectorAll("DOMFrame")).map(fr => ({
-              s: +(fr.getAttribute("index")||0),
-              d: +(fr.getAttribute("duration")||1),
-              node: this.compileXmlShapes(fr)
+              s: +(fr.getAttribute("index")||0), d: +(fr.getAttribute("duration")||1), node: this.compileXmlShapes(fr)
             }));
             if (fList.length) compiledTimeline.push(fList);
           }
         }
 
-        const fallbackKey = Object.keys(symbolsMap).sort((a, b) => (symbolsMap[b].ops.length) - (symbolsMap[a].ops.length))[0] || "";
-        const thumbCvs = document.createElement("canvas"); thumbCvs.width = 160; thumbCvs.height = 160;
-        const tcx = thumbCvs.getContext("2d"); tcx.translate(80, 80); tcx.scale(0.22, 0.22);
+        const fallbackKey = Object.keys(symbolsMap).sort((a, b) => symbolsMap[b].ops.length - symbolsMap[a].ops.length)[0] || "";
+        const thumbCvs = document.createElement("canvas"); thumbCvs.width = 140; thumbCvs.height = 140;
+        const tcx = thumbCvs.getContext("2d"); tcx.translate(70, 70); tcx.scale(0.2, 0.2);
         if (compiledTimeline.length) {
-          compiledTimeline.forEach(fl => { const f0 = fl.find(x => 0 >= x.s && 0 < x.s + x.d) || fl[0]; if (f0) this.renderCompiled(f0.node, symbolsMap, bitmapsMap, tcx, 0); });
-        } else if (fallbackKey) {
-          this.renderCompiled(symbolsMap[fallbackKey], symbolsMap, bitmapsMap, tcx, 0);
-        } else if (rawImgs.length) {
-          rawImgs.sort((a, b) => b.area - a.area);
-          tcx.drawImage(rawImgs[0].im, -300, -300, 600, 600);
-        }
+          compiledTimeline.forEach(fl => { if (fl[0]) this.renderCompiled(fl[0].node, symbolsMap, bitmapsMap, tcx, 0); });
+        } else if (fallbackKey) this.renderCompiled(symbolsMap[fallbackKey], symbolsMap, bitmapsMap, tcx, 0);
+        else if (rawImgs.length) tcx.drawImage(rawImgs[0], -250, -250, 500, 500);
         const thumbImg = new Image(); thumbImg.src = thumbCvs.toDataURL();
 
         const livePlayer = {
-          isLiveFla: true,
-          maxF: Math.max(1, maxF),
+          isLiveFla: true, maxF: Math.max(1, maxF),
           drawAt: (c, localF, iw, ih) => {
-            c.save();
-            c.scale(iw / 700, ih / 700);
+            c.save(); c.scale(iw / 700, ih / 700);
             const fIdx = localF % Math.max(1, maxF);
             let drew = false;
-            if (compiledTimeline.length) {
-              for (let li = 0; li < compiledTimeline.length; li++) {
-                const fl = compiledTimeline[li];
-                const curF = fl.find(x => fIdx >= x.s && fIdx < x.s + x.d) || fl[fl.length - 1];
-                if (curF && this.renderCompiled(curF.node, symbolsMap, bitmapsMap, c, 0)) drew = true;
-              }
+            for (let li = 0; li < compiledTimeline.length; li++) {
+              const fl = compiledTimeline[li];
+              const curF = fl.find(x => fIdx >= x.s && fIdx < x.s + x.d) || fl[fl.length - 1];
+              if (curF && this.renderCompiled(curF.node, symbolsMap, bitmapsMap, c, 0)) drew = true;
             }
-            if (!drew && fallbackKey) {
-              drew = this.renderCompiled(symbolsMap[fallbackKey], symbolsMap, bitmapsMap, c, 0);
-            }
-            if (!drew && rawImgs.length) {
-              const im = rawImgs[Math.floor(localF / 3) % rawImgs.length].im;
-              c.drawImage(im, -iw / 2, -ih / 2, iw, ih);
-            }
+            if (!drew && fallbackKey) drew = this.renderCompiled(symbolsMap[fallbackKey], symbolsMap, bitmapsMap, c, 0);
+            if (!drew && rawImgs.length) c.drawImage(rawImgs[Math.floor(localF / 3) % rawImgs.length], -iw / 2, -ih / 2, iw, ih);
             c.restore();
           }
         };
-
-        this.library.push({
-          id: "fla_" + Date.now() + Math.random(),
-          name: cleanName,
-          img: thumbImg,
-          liveFla: livePlayer,
-          animFrames: [],
-          frames: Math.max(60, maxF)
-        });
+        this.library.push({ id: "fla_" + Date.now() + Math.random(), name: cleanName, img: thumbImg, liveFla: livePlayer, animFrames: [], frames: Math.max(60, maxF) });
       } catch (e) {}
     }
     inp.value = "";
     if (st) st.textContent = `✅ ${this.library.length} Ready Animated Characters!`;
     this.renderLibrary();
   },
-  toggleSel: function (i) {
-    if (this.selSet.has(i)) this.selSet.delete(i); else this.selSet.add(i);
-    this.renderLibrary();
-  },
-  deleteSelected: function () {
-    this.library = this.library.filter((_, i) => !this.selSet.has(i));
-    this.selSet.clear(); this.renderLibrary();
-  },
-  clearAll: function () {
-    this.library = []; this.selSet.clear(); this.renderLibrary();
-  },
-  delOne: function (i) {
-    this.library.splice(i, 1); this.selSet.clear(); this.renderLibrary();
-  },
+  toggleSel: function (i) { if (this.selSet.has(i)) this.selSet.delete(i); else this.selSet.add(i); this.renderLibrary(); },
+  deleteSelected: function () { this.library = this.library.filter((_, i) => !this.selSet.has(i)); this.selSet.clear(); this.renderLibrary(); },
+  clearAll: function () { this.library = []; this.selSet.clear(); this.renderLibrary(); },
+  delOne: function (i) { this.library.splice(i, 1); this.selSet.clear(); this.renderLibrary(); },
   renderLibrary: function () {
     const box = document.getElementById("charLibList");
     if (!box) return;
-    let bar = this.library.length ? `
-      <div style="display:flex;gap:5px;margin-bottom:5px;justify-content:flex-end">
-        ${this.selSet.size ? `<button class="btn btn-red" onclick="FRUXA_FLA.deleteSelected()">🗑️ Delete (${this.selSet.size})</button>` : ""}
-        <button class="btn btn-red" onclick="FRUXA_FLA.clearAll()">🧹 Clear All</button>
-      </div>` : "";
+    let bar = this.library.length ? `<div style="display:flex;gap:5px;margin-bottom:5px;justify-content:flex-end">
+      ${this.selSet.size ? `<button class="btn btn-red" onclick="FRUXA_FLA.deleteSelected()">🗑️ Delete (${this.selSet.size})</button>` : ""}
+      <button class="btn btn-red" onclick="FRUXA_FLA.clearAll()">🧹 Clear All</button></div>` : "";
     box.innerHTML = bar + this.library.map((c, i) => `
       <div style="background:${this.selSet.has(i)?'#1e1b4b':'#0f172a'};border:1px solid ${this.selSet.has(i)?'#fde047':'#334155'};border-radius:10px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:6px">
         <input type="checkbox" ${this.selSet.has(i)?"checked":""} onchange="FRUXA_FLA.toggleSel(${i})" style="accent-color:#fde047;width:16px;height:16px">
