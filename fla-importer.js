@@ -3,15 +3,49 @@ window.FRUXA_FLA = {
   selSet: new Set(),
   pendingChar: null,
   prevRaf: null,
-  loadJSZip: function () {
-    return new Promise((res, rej) => {
-      if (window.JSZip) return res(window.JSZip);
-      const s = document.createElement("script");
-      s.src = ["https:", "", "cdnjs.cloudflare.com", "ajax", "libs", "jszip", "3.10.1", "jszip.min.js"].join("/");
-      s.onload = () => res(window.JSZip);
-      s.onerror = rej;
-      document.head.appendChild(s);
-    });
+  readZipFast: async function (file) {
+    const buf = await file.arrayBuffer();
+    const u8 = new Uint8Array(buf);
+    const dv = new DataView(buf);
+    let eocd = -1;
+    for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65558); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) return null;
+    const total = dv.getUint16(eocd + 10, true);
+    let ptr = dv.getUint32(eocd + 16, true);
+    const dec = new TextDecoder("utf-8");
+    const out = {};
+
+    for (let k = 0; k < total && ptr < eocd; k++) {
+      if (dv.getUint32(ptr, true) !== 0x02014b50) break;
+      const method = dv.getUint16(ptr + 10, true);
+      const compSz = dv.getUint32(ptr + 20, true);
+      const nameLen = dv.getUint16(ptr + 28, true);
+      const extraLen = dv.getUint16(ptr + 30, true);
+      const commLen = dv.getUint16(ptr + 32, true);
+      const locOff = dv.getUint32(ptr + 42, true);
+      const name = dec.decode(u8.subarray(ptr + 46, ptr + 46 + nameLen));
+      ptr += 46 + nameLen + extraLen + commLen;
+
+      if (name.endsWith("/") || /Duplicate Items|Tween|^bin\//i.test(name)) continue;
+      if (!/(DOMDocument\.xml$|LIBRARY\/.*\.xml$|\.(png|jpg|jpeg|webp)$)/i.test(name)) continue;
+
+      const lNameLen = dv.getUint16(locOff + 26, true);
+      const lExtraLen = dv.getUint16(locOff + 28, true);
+      const dataStart = locOff + 30 + lNameLen + lExtraLen;
+      const compSlice = u8.subarray(dataStart, dataStart + compSz);
+
+      let rawBytes = compSlice;
+      if (method === 8 && window.DecompressionStream) {
+        const ds = new DecompressionStream("deflate-raw");
+        const w = ds.writable.getWriter();
+        w.write(compSlice); w.close();
+        rawBytes = new Uint8Array(await new Response(ds.readable).arrayBuffer());
+      }
+      out[name] = /\.xml$/i.test(name) ? dec.decode(rawBytes) : rawBytes;
+    }
+    return out;
   },
   parseTwip: function (tok) {
     if (!tok) return 0;
@@ -24,7 +58,7 @@ window.FRUXA_FLA = {
     }
     return parseFloat(tok) / 20;
   },
-  fastCompileRegex: function (xmlStr) {
+    fastCompileRegex: function (xmlStr) {
     const fills = {};
     const fRe = /<FillStyle\s+index="([^"]+)"[\s\S]*?<\/FillStyle>/g;
     let m;
@@ -40,38 +74,91 @@ window.FRUXA_FLA = {
       strokes[m[1]] = { color: cM ? cM[1] : "#0f172a", w: Math.max(1, wM ? +wM[1] : 1.5) };
     }
 
-    const ops = [];
+    const fillSegs = {};
+    const strokePaths = [];
     const eRe = /<Edge\b([^>]*)\/>/g;
     while ((m = eRe.exec(xmlStr)) !== null) {
       const attrs = m[1];
       const edM = /edges="([^"]+)"/.exec(attrs);
       if (!edM) continue;
-      const fM = /fillStyle1="([^"]+)"/.exec(attrs) || /fillStyle0="([^"]+)"/.exec(attrs);
+      const f0M = /fillStyle0="([^"]+)"/.exec(attrs);
+      const f1M = /fillStyle1="([^"]+)"/.exec(attrs);
       const stM = /strokeStyle="([^"]+)"/.exec(attrs);
       const tokens = edM[1].match(/[!|/[\]()SsCc]|#[0-9A-Fa-f.]+|[+-]?\d*\.?\d+/g);
       if (!tokens || tokens.length < 3) continue;
-      const path = new Path2D();
-      let i = 0, cx = 0, cy = 0;
+
+      let i = 0, cx = 0, cy = 0, segPts = [];
+      const flushSeg = () => {
+        if (segPts.length < 2) { segPts = []; return; }
+        if (f1M && fills[f1M[1]]) (fillSegs[f1M[1]] = fillSegs[f1M[1]] || []).push(segPts.slice());
+        if (f0M && fills[f0M[1]]) (fillSegs[f0M[1]] = fillSegs[f0M[1]] || []).push(segPts.slice().reverse());
+        if (stM && strokes[stM[1]]) {
+          const sp = new Path2D();
+          sp.moveTo(segPts[0].x, segPts[0].y);
+          for (let k = 1; k < segPts.length; k++) {
+            const pt = segPts[k];
+            if (pt.q) sp.quadraticCurveTo(pt.qx, pt.qy, pt.x, pt.y);
+            else sp.lineTo(pt.x, pt.y);
+          }
+          strokePaths.push({ path: sp, stroke: strokes[stM[1]] });
+        }
+        segPts = [];
+      };
+
       while (i < tokens.length) {
         const tk = tokens[i];
         if (tk === "!" && i + 2 < tokens.length) {
+          flushSeg();
           cx = this.parseTwip(tokens[i + 1]); cy = this.parseTwip(tokens[i + 2]);
-          path.moveTo(cx, cy); i += 3;
+          segPts.push({ x: cx, y: cy }); i += 3;
         } else if ((tk === "|" || tk === "/") && i + 2 < tokens.length) {
           cx = this.parseTwip(tokens[i + 1]); cy = this.parseTwip(tokens[i + 2]);
-          path.lineTo(cx, cy); i += 3;
+          segPts.push({ x: cx, y: cy }); i += 3;
         } else if ((tk === "[" || tk === "(") && i + 4 < tokens.length) {
           const qx = this.parseTwip(tokens[i + 1]), qy = this.parseTwip(tokens[i + 2]);
           cx = this.parseTwip(tokens[i + 3]); cy = this.parseTwip(tokens[i + 4]);
-          path.quadraticCurveTo(qx, qy, cx, cy); i += 5;
-        } else i++;
+          segPts.push({ x: cx, y: cy, q: true, qx, qy }); i += 5;
+        } else if (tk === "S" && i + 1 < tokens.length) { i += 2; }
+        else i++;
       }
-      ops.push({
-        path,
-        fill: (fM && fills[fM[1]]) ? fills[fM[1]] : null,
-        stroke: (stM && strokes[stM[1]]) ? strokes[stM[1]] : null
-      });
+      flushSeg();
     }
+
+    const ops = [];
+    const keyPt = (p) => `${Math.round(p.x * 4)},${Math.round(p.y * 4)}`;
+    Object.keys(fillSegs).forEach(fId => {
+      const segs = fillSegs[fId];
+      const used = new Uint8Array(segs.length);
+      const path = new Path2D();
+      for (let s = 0; s < segs.length; s++) {
+        if (used[s]) continue;
+        used[s] = 1;
+        let chain = segs[s].slice();
+        let moved = true;
+        while (moved) {
+          moved = false;
+          const tailKey = keyPt(chain[chain.length - 1]);
+          for (let j = 0; j < segs.length; j++) {
+            if (used[j]) continue;
+            if (keyPt(segs[j][0]) === tailKey) {
+              used[j] = 1;
+              chain.push(...segs[j].slice(1));
+              moved = true;
+              break;
+            }
+          }
+        }
+        path.moveTo(chain[0].x, chain[0].y);
+        for (let k = 1; k < chain.length; k++) {
+          const pt = chain[k];
+          if (pt.q) path.quadraticCurveTo(pt.qx, pt.qy, pt.x, pt.y);
+          else path.lineTo(pt.x, pt.y);
+        }
+        path.closePath();
+      }
+      ops.push({ path, fill: fills[fId], stroke: null });
+    });
+    strokePaths.forEach(sp => ops.push({ path: sp.path, fill: null, stroke: sp.stroke }));
 
     const insts = [];
     const iRe = /<(DOMSymbolInstance|DOMBitmapInstance)\b([^>]*)>([\s\S]*?)<\/\1>|<(DOMSymbolInstance|DOMBitmapInstance)\b([^>]*)\/>/g;
@@ -91,11 +178,11 @@ window.FRUXA_FLA = {
     return { ops, insts };
   },
   renderCompiled: function (node, symbolsMap, bitmapsMap, ctx, depth) {
-    if (!node || depth > 5) return false;
+    if (!node || depth > 6) return false;
     let drew = false;
     for (let i = 0; i < node.ops.length; i++) {
       const op = node.ops[i];
-      if (op.fill) { ctx.fillStyle = op.fill; ctx.fill(op.path); drew = true; }
+      if (op.fill) { ctx.fillStyle = op.fill; ctx.fill(op.path, "evenodd"); drew = true; }
       if (op.stroke) { ctx.strokeStyle = op.stroke.color; ctx.lineWidth = op.stroke.w; ctx.stroke(op.path); drew = true; }
     }
     for (let i = 0; i < node.insts.length; i++) {
@@ -164,48 +251,50 @@ window.FRUXA_FLA = {
     this.pendingChar = null;
     this.closeFlaTab();
   },
-  importFiles: async function (inp) {
+    importFiles: async function (inp) {
     const files = Array.from(inp.files || []);
     if (!files.length) return;
     cancelAnimationFrame(this.prevRaf);
     this.pendingChar = null;
-    this.setLoaderUi(5, "Starting ultra-fast engine...", false);
-    const JSZip = await this.loadJSZip();
+    this.setLoaderUi(10, "Native C++ ZIP slicer starting...", false);
 
     for (const file of files) {
       try {
-        this.setLoaderUi(12, `Unpacking ${(file.size / 1048576).toFixed(1)} MB archive...`, false);
-        await new Promise(r => setTimeout(r, 15));
-        const buf = await file.arrayBuffer();
-        const zip = await JSZip.loadAsync(buf);
+        await new Promise(r => setTimeout(r, 10));
+        const rawMap = await this.readZipFast(file);
+        if (!rawMap) {
+          this.setLoaderUi(100, "❌ Purana Binary .FLA format! Kripya Adobe Animate se XFL/CS6+ FLA save karein.", false);
+          continue;
+        }
+        this.setLoaderUi(42, "Compiling stitched shapes & clothes...", false);
         const symbolsMap = {}, bitmapsMap = {}, rawImgs = [];
         let domXml = "";
-        const entries = Object.keys(zip.files).filter(p => !zip.files[p].dir && !/Duplicate Items|Tween/i.test(p));
+        const keys = Object.keys(rawMap);
         let done = 0;
 
-        for (const path of entries) {
-          const entry = zip.files[path];
+        for (const path of keys) {
+          const val = rawMap[path];
           if (/DOMDocument\.xml$/i.test(path)) {
-            domXml = await entry.async("text");
+            domXml = val;
           } else if (/LIBRARY\/.*\.xml$/i.test(path)) {
             const symName = path.replace(/^.*LIBRARY\//i, "").replace(/\.xml$/i, "");
-            const txt = await entry.async("text");
-            symbolsMap[symName] = this.fastCompileRegex(txt);
-          } else if (/\.(png|jpg|jpeg|webp)$/i.test(path)) {
-            const b64 = await entry.async("base64");
+            symbolsMap[symName] = this.fastCompileRegex(val);
+          } else if (val instanceof Uint8Array) {
+            const mime = /\.png$/i.test(path) ? "image/png" : "image/jpeg";
             const im = new Image();
-            await new Promise(r => { im.onload = r; im.onerror = r; im.src = `data:image/png;base64,${b64}`; });
+            const url = URL.createObjectURL(new Blob([val], { type: mime }));
+            await new Promise(r => { im.onload = r; im.onerror = r; im.src = url; });
             if (im.width > 12) { im._short = path.split("/").pop(); bitmapsMap[im._short] = im; rawImgs.push(im); }
           }
           done++;
-          if (done % 25 === 0) {
-            const p = Math.min(84, 15 + Math.round((done / entries.length) * 68));
-            this.setLoaderUi(p, `Compiling vectors (${done}/${entries.length})...`, false);
+          if (done % 30 === 0) {
+            const p = Math.min(86, 42 + Math.round((done / keys.length) * 44));
+            this.setLoaderUi(p, `Stitching parts (${done}/${keys.length})...`, false);
             await new Promise(r => setTimeout(r, 0));
           }
         }
 
-        this.setLoaderUi(90, "Centering & calibrating character...", false);
+        this.setLoaderUi(92, "Assembling full character...", false);
         const cleanName = file.name.replace(/\.(fla|xfl|zip)$/i, "");
         const compiledTimeline = [];
         let maxF = 1;
