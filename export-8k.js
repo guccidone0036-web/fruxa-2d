@@ -44,7 +44,7 @@ window.FRUXA_2D_EXPORT = {
     const dur = (window.FRUXA_NLE && FRUXA_NLE.getActiveEnd()) || 5;
     const mb = ((this.mbps * dur) / 8).toFixed(1);
     const lbl = document.getElementById("expBitInfo");
-    if (lbl) lbl.innerHTML = `Bitrate: <b>${this.mbps.toFixed(2)} Mbps</b><br><span style="color:#94a3b8">Video Length: <b>${this.fmtTime(dur)}</b> (${dur.toFixed(1)}s) • about ${mb} MB • MP4 (H.264)</span>`;
+    if (lbl) lbl.innerHTML = `Bitrate: <b>${this.mbps.toFixed(2)} Mbps</b><br><span style="color:#94a3b8">Video Length: <b>${this.fmtTime(dur)}</b> • about ${mb} MB • MP4 (H.264)</span>`;
   },
   download8KFrame: function () {
     const off = document.createElement("canvas");
@@ -71,8 +71,8 @@ window.FRUXA_2D_EXPORT = {
 
     const off = document.createElement("canvas");
     off.width = w; off.height = h;
-    const ctx = off.getContext("2d");
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    const ctx = off.getContext("2d", { alpha: false });
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "medium";
     const bar = document.getElementById("expProgFill"), pctLbl = document.getElementById("expProgPct");
     const totalFrames = Math.max(1, Math.ceil(activeDur * fps));
 
@@ -83,6 +83,7 @@ window.FRUXA_2D_EXPORT = {
         const muxer = new MuxerLib.Muxer({
           target,
           video: { codec: "avc", width: w, height: h },
+          firstTimestampBehavior: "offset",
           fastStart: "in-memory"
         });
         const enc = new VideoEncoder({
@@ -92,19 +93,19 @@ window.FRUXA_2D_EXPORT = {
         const codecs = ["avc1.640033", "avc1.4d002a", "avc1.42E01E"];
         let chosenCodec = codecs[2];
         for (const c of codecs) {
-          const sup = await VideoEncoder.isConfigSupported({ codec: c, width: w, height: h, bitrate: bps, framerate: fps });
+          const sup = await VideoEncoder.isConfigSupported({ codec: c, width: w, height: h, bitrate: bps, framerate: fps, hardwareAcceleration: "prefer-hardware" });
           if (sup && sup.supported) { chosenCodec = c; break; }
         }
-        enc.configure({ codec: chosenCodec, width: w, height: h, bitrate: bps, framerate: fps });
+        enc.configure({ codec: chosenCodec, width: w, height: h, bitrate: bps, framerate: fps, hardwareAcceleration: "prefer-hardware", latencyMode: "realtime" });
 
         const frameDurUs = Math.round(1000000 / fps);
         for (let f = 0; f < totalFrames; f++) {
           if (this.cancelled) { try { enc.close(); } catch (e) {} return; }
           FRUXA_NLE.drawStageTo(ctx, w, h, f / fps);
           const vf = new VideoFrame(off, { timestamp: f * frameDurUs, duration: frameDurUs });
-          enc.encode(vf, { keyFrame: f % fps === 0 });
+          enc.encode(vf, { keyFrame: f === 0 || f % fps === 0 });
           vf.close();
-          if (f % 3 === 0) {
+          if (f % 4 === 0) {
             const pct = Math.min(99, Math.round((f / totalFrames) * 100));
             if (bar) bar.style.width = pct + "%";
             if (pctLbl) pctLbl.textContent = pct + "%";
@@ -125,11 +126,8 @@ window.FRUXA_2D_EXPORT = {
       } catch (e) {}
     }
 
-    const stream = off.captureStream(0);
-    const vTrack = stream.getVideoTracks()[0];
-    const mimes = ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
-    const mime = mimes.find(m => MediaRecorder.isTypeSupported(m)) || "video/webm";
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bps });
+    const stream = off.captureStream(fps);
+    const rec = new MediaRecorder(stream, { mimeType: "video/webm", videoBitsPerSecond: bps });
     this.rec = rec;
     const chunks = [];
     rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -138,14 +136,13 @@ window.FRUXA_2D_EXPORT = {
       document.getElementById("expModal").style.display = "none";
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob(chunks, { type: "video/mp4" }));
-      a.download = `fruxa-2d-${h}p-${this.mbps}mbps.mp4`;
+      a.download = `fruxa-2d-${h}p.mp4`;
       a.click();
     };
     rec.start();
     for (let f = 0; f <= totalFrames; f++) {
       if (this.cancelled) return;
       FRUXA_NLE.drawStageTo(ctx, w, h, f / fps);
-      if (vTrack && vTrack.requestFrame) vTrack.requestFrame();
       const pct = Math.min(100, Math.round((f / totalFrames) * 100));
       if (bar) bar.style.width = pct + "%";
       if (pctLbl) pctLbl.textContent = pct + "%";
