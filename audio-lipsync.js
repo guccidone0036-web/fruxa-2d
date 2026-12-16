@@ -1,60 +1,114 @@
 window.FRUXA_2D_AUDIO = {
-  items: [],
-  activeIdx: -1,
+  tracks: [],
+  selSet: new Set(),
   au: null,
+  vol: 1.0,
+  pitch: 1.0,
   loadFiles: async function (inp) {
     const files = Array.from(inp.files || []);
     if (!files.length) return;
     const st = document.getElementById("audioStat");
-    if (st) st.textContent = "⏳ Loading audio...";
     for (const f of files) {
-      if (/\.zip$/i.test(f.name)) {
-        const JSZip = await FRUXA_FLA.ensureZip();
-        const zip = await JSZip.loadAsync(await f.arrayBuffer(), { checkCRC32: false });
+      if (/\.zip$/i.test(f.name) && window.FRUXA_FLA) {
+        const JSZip = await FRUXA_FLA.loadJSZip();
+        const zip = await JSZip.loadAsync(f);
         for (const p of Object.keys(zip.files)) {
-          if (/\.(mp3|wav|ogg|m4a)$/i.test(p) && !zip.files[p].dir) {
+          if (!zip.files[p].dir && /\.(mp3|wav|ogg|m4a)$/i.test(p)) {
             const blob = await zip.files[p].async("blob");
-            this.items.push({ name: p.split("/").pop(), url: URL.createObjectURL(blob) });
+            this.tracks.push({ name: p.split("/").pop(), url: URL.createObjectURL(blob) });
           }
         }
       } else {
-        this.items.push({ name: f.name, url: URL.createObjectURL(f) });
+        this.tracks.push({ name: f.name, url: URL.createObjectURL(f) });
       }
     }
-    if (this.items.length && this.activeIdx < 0) this.select(this.items.length - 1);
+    inp.value = "";
+    if (st) st.textContent = `✅ ${this.tracks.length} Audio tracks ready!`;
     this.renderList();
   },
-  select: function (idx) {
-    this.activeIdx = idx;
-    const it = this.items[idx];
-    if (!it) return;
-    if (this.au) this.au.pause();
-    this.au = new Audio(it.url);
+  useTrack: function (idx) {
+    const tr = this.tracks[idx];
+    if (!tr) return;
+    if (this.au) { try { this.au.pause(); } catch (e) {} }
+    this.au = new Audio(tr.url);
+    this.au.volume = this.vol;
+    this.au.playbackRate = this.pitch;
+    this.au.preservesPitch = false;
     this.au.onloadedmetadata = () => {
-      if (this.au.duration && isFinite(this.au.duration)) {
-        FRUXA_NLE.totalSec = Math.max(FRUXA_NLE.totalSec, Math.ceil(this.au.duration));
+      if (window.FRUXA_NLE) {
+        FRUXA_NLE.syncTimelineEnd();
+        FRUXA_NLE.renderTracks();
       }
-      FRUXA_NLE.renderTracks();
     };
     const st = document.getElementById("audioStat");
-    if (st) st.textContent = "🎵 Active: " + it.name;
-    this.renderList();
-    FRUXA_NLE.renderTracks();
+    if (st) st.textContent = `🎵 Active: ${tr.name}`;
+    if (window.FRUXA_NLE) FRUXA_NLE.renderTracks();
   },
-  delItem: function (idx) {
-    if (this.activeIdx === idx && this.au) { this.au.pause(); this.au = null; this.activeIdx = -1; }
-    this.items.splice(idx, 1);
+  setVol: function (v) {
+    this.vol = +v;
+    if (this.au) this.au.volume = this.vol;
+    const l = document.getElementById("auVolLbl");
+    if (l) l.textContent = Math.round(this.vol * 100) + "%";
+  },
+  setPitch: function (p) {
+    this.pitch = +p;
+    if (this.au) {
+      this.au.playbackRate = this.pitch;
+      this.au.preservesPitch = false;
+    }
+    const l = document.getElementById("auPitchLbl");
+    if (l) l.textContent = this.pitch.toFixed(2) + "x";
+  },
+  toggleSel: function (i) {
+    if (this.selSet.has(i)) this.selSet.delete(i);
+    else this.selSet.add(i);
     this.renderList();
-    FRUXA_NLE.renderTracks();
+  },
+  delSelected: function () {
+    if (!this.selSet.size) return;
+    this.tracks = this.tracks.filter((_, i) => !this.selSet.has(i));
+    this.selSet.clear();
+    this.renderList();
+  },
+  clearAll: function () {
+    this.tracks = [];
+    this.selSet.clear();
+    if (this.au) { try { this.au.pause(); } catch (e) {} this.au = null; }
+    this.renderList();
+    if (window.FRUXA_NLE) { FRUXA_NLE.syncTimelineEnd(); FRUXA_NLE.renderTracks(); }
+  },
+  delOne: function (i) {
+    this.tracks.splice(i, 1);
+    this.selSet.clear();
+    this.renderList();
   },
   renderList: function () {
     const box = document.getElementById("audioLibList");
     if (!box) return;
-    box.innerHTML = this.items.map((it, i) => `
-      <div style="padding:5px 8px;border-radius:9px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:5px;background:${i===this.activeIdx?'#3b1578':'#0f172a'};border:1px solid ${i===this.activeIdx?'#c084fc':'#334155'}">
-        <span onclick="FRUXA_2D_AUDIO.select(${i})" style="font-size:11px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer">🎙️ ${it.name}</span>
-        <button class="btn btn-grn" onclick="FRUXA_2D_AUDIO.select(${i})">${i===this.activeIdx?'Active':'Use'}</button>
-        <button class="btn btn-red" onclick="FRUXA_2D_AUDIO.delItem(${i})">🗑️</button>
+    let topCtrl = `
+      <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;padding:6px 8px;margin-bottom:6px;font-size:10px">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+          <span style="color:#c084fc;width:54px">🔊 Vol:</span>
+          <input type="range" min="0" max="1" step="0.05" value="${this.vol}" oninput="FRUXA_2D_AUDIO.setVol(this.value)" style="flex:1">
+          <span id="auVolLbl" style="width:32px;text-align:right">${Math.round(this.vol*100)}%</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span style="color:#38bdf8;width:54px">🎙️ Pitch:</span>
+          <input type="range" min="0.6" max="1.5" step="0.05" value="${this.pitch}" oninput="FRUXA_2D_AUDIO.setPitch(this.value)" style="flex:1">
+          <span id="auPitchLbl" style="width:32px;text-align:right">${this.pitch.toFixed(2)}x</span>
+        </div>
+      </div>`;
+    let delBar = this.tracks.length ? `
+      <div style="display:flex;gap:5px;margin-bottom:5px;justify-content:flex-end">
+        ${this.selSet.size ? `<button class="btn btn-red" onclick="FRUXA_2D_AUDIO.delSelected()">🗑️ Delete (${this.selSet.size})</button>` : ""}
+        <button class="btn btn-red" onclick="FRUXA_2D_AUDIO.clearAll()">🧹 Clear All</button>
+      </div>` : "";
+    box.innerHTML = topCtrl + delBar + this.tracks.map((t, i) => `
+      <div style="background:${this.selSet.has(i)?'#1e1b4b':'#0f172a'};border:1px solid ${this.selSet.has(i)?'#fde047':'#334155'};border-radius:9px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:5px">
+        <input type="checkbox" ${this.selSet.has(i)?"checked":""} onchange="FRUXA_2D_AUDIO.toggleSel(${i})" style="accent-color:#fde047">
+        <span style="font-size:11px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🎵 ${t.name}</span>
+        <button class="btn btn-grn" onclick="FRUXA_2D_AUDIO.useTrack(${i})">+ Timeline</button>
+        <button class="btn btn-red" onclick="FRUXA_2D_AUDIO.delOne(${i})">🗑️</button>
       </div>`).join("");
   }
 };
