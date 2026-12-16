@@ -58,27 +58,44 @@ window.FRUXA_FLA = {
     }
     return parseFloat(tok) / 20;
   },
-  compileFrameNode: function (frameXml, fills, strokes) {
+  mulMat: function (m1, m2) {
+    if (!m1) return m2;
+    if (!m2) return m1;
+    return [
+      m1[0] * m2[0] + m1[2] * m2[1],
+      m1[1] * m2[0] + m1[3] * m2[1],
+      m1[0] * m2[2] + m1[2] * m2[3],
+      m1[1] * m2[2] + m1[3] * m2[3],
+      m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+      m1[1] * m2[4] + m1[3] * m2[5] + m1[5]
+    ];
+  },
+  readElMat: function (el) {
+    const m = el.querySelector(":scope > matrix > Matrix, :scope > Matrix");
+    if (!m) return null;
+    return [
+      +(m.getAttribute("a") || 1),
+      +(m.getAttribute("b") || 0),
+      +(m.getAttribute("c") || 0),
+      +(m.getAttribute("d") || 1),
+      +(m.getAttribute("tx") || 0),
+      +(m.getAttribute("ty") || 0)
+    ];
+  },
+  compileShapeEl: function (shapeEl, fills, strokes, parentMat, ops) {
     const fillSegs = {};
     const strokePaths = [];
-    const eRe = /<Edge\b([^>]*)\/>/g;
-    let m;
-    while ((m = eRe.exec(frameXml)) !== null) {
-      const attrs = m[1];
-      const edM = /edges="([^"]+)"/.exec(attrs);
-      if (!edM) continue;
-      const f0M = /fillStyle0="([^"]+)"/.exec(attrs);
-      const f1M = /fillStyle1="([^"]+)"/.exec(attrs);
-      const stM = /strokeStyle="([^"]+)"/.exec(attrs);
-      const tokens = edM[1].match(/[!|/[\]()SsCc]|#[0-9A-Fa-f.]+|[+-]?\d*\.?\d+/g);
-      if (!tokens || tokens.length < 3) continue;
-
+    shapeEl.querySelectorAll("Edge").forEach(ed => {
+      const raw = ed.getAttribute("edges") || "";
+      const f0 = ed.getAttribute("fillStyle0"), f1 = ed.getAttribute("fillStyle1"), st = ed.getAttribute("strokeStyle");
+      const tokens = raw.match(/[!|/[\]()SsCc]|#[0-9A-Fa-f.]+|[+-]?\d*\.?\d+/g);
+      if (!tokens || tokens.length < 3) return;
       let i = 0, cx = 0, cy = 0, segPts = [];
       const flushSeg = () => {
         if (segPts.length < 2) { segPts = []; return; }
-        if (f1M && fills[f1M[1]]) (fillSegs[f1M[1]] = fillSegs[f1M[1]] || []).push(segPts.slice());
-        if (f0M && fills[f0M[1]]) (fillSegs[f0M[1]] = fillSegs[f0M[1]] || []).push(segPts.slice().reverse());
-        if (stM && strokes[stM[1]]) {
+        if (f1 && fills[f1]) (fillSegs[f1] = fillSegs[f1] || []).push(segPts.slice());
+        if (f0 && fills[f0]) (fillSegs[f0] = fillSegs[f0] || []).push(segPts.slice().reverse());
+        if (st && strokes[st]) {
           const sp = new Path2D();
           sp.moveTo(segPts[0].x, segPts[0].y);
           for (let k = 1; k < segPts.length; k++) {
@@ -86,11 +103,10 @@ window.FRUXA_FLA = {
             if (pt.q) sp.quadraticCurveTo(pt.qx, pt.qy, pt.x, pt.y);
             else sp.lineTo(pt.x, pt.y);
           }
-          strokePaths.push({ path: sp, stroke: strokes[stM[1]] });
+          strokePaths.push({ path: sp, stroke: strokes[st], m: parentMat });
         }
         segPts = [];
       };
-
       while (i < tokens.length) {
         const tk = tokens[i];
         if (tk === "!" && i + 2 < tokens.length) {
@@ -107,9 +123,8 @@ window.FRUXA_FLA = {
         else i++;
       }
       flushSeg();
-    }
+    });
 
-    const ops = [];
     const keyPt = (p) => `${Math.round(p.x * 4)},${Math.round(p.y * 4)}`;
     Object.keys(fillSegs).forEach(fId => {
       const segs = fillSegs[fId];
@@ -138,67 +153,65 @@ window.FRUXA_FLA = {
         }
         path.closePath();
       }
-      ops.push({ path, fill: fills[fId], stroke: null });
+      ops.push({ path, fill: fills[fId], stroke: null, m: parentMat });
     });
-    strokePaths.forEach(sp => ops.push({ path: sp.path, fill: null, stroke: sp.stroke }));
-
-    const insts = [];
-    const iRe = /<(DOMSymbolInstance|DOMBitmapInstance)\b([^>]*)>([\s\S]*?)<\/\1>|<(DOMSymbolInstance|DOMBitmapInstance)\b([^>]*)\/>/g;
-    while ((m = iRe.exec(frameXml)) !== null) {
-      const tag = m[1] || m[4], attrs = m[2] || m[5], inner = m[3] || "";
-      const refM = /libraryItemName="([^"]+)"/.exec(attrs);
-      if (!refM) continue;
-      const firstM = /firstFrame="(\d+)"/.exec(attrs);
-      const loopM = /loop="([^"]+)"/.exec(attrs);
-      const matM = /<Matrix\b([^>]*)\/>/.exec(inner);
-      let mat = null;
-      if (matM) {
-        const ma = matM[1];
-        const g = (k, def) => { const r = new RegExp(`\\b${k}="([^"]+)"`).exec(ma); return r ? +r[1] : def; };
-        mat = [g("a", 1), g("b", 0), g("c", 0), g("d", 1), g("tx", 0), g("ty", 0)];
+    strokePaths.forEach(sp => ops.push({ path: sp.path, fill: null, stroke: sp.stroke, m: sp.m }));
+  },
+  walkElements: function (containerEl, fills, strokes, curMat, ops, insts) {
+    if (!containerEl) return;
+    Array.from(containerEl.children).forEach(ch => {
+      const tag = ch.tagName;
+      if (tag === "DOMGroup") {
+        const gMat = this.mulMat(curMat, this.readElMat(ch));
+        const members = ch.querySelector(":scope > members") || ch;
+        this.walkElements(members, fills, strokes, gMat, ops, insts);
+      } else if (tag === "DOMShape") {
+        const sMat = this.mulMat(curMat, this.readElMat(ch));
+        this.compileShapeEl(ch, fills, strokes, sMat, ops);
+      } else if (tag === "DOMSymbolInstance" || tag === "DOMBitmapInstance") {
+        const ref = ch.getAttribute("libraryItemName") || "";
+        if (!ref) return;
+        const iMat = this.mulMat(curMat, this.readElMat(ch));
+        insts.push({
+          isBmp: tag === "DOMBitmapInstance",
+          ref,
+          m: iMat,
+          firstF: +(ch.getAttribute("firstFrame") || 0),
+          loop: ch.getAttribute("loop") || "loop"
+        });
       }
-      insts.push({ isBmp: tag === "DOMBitmapInstance", ref: refM[1], m: mat, firstF: firstM ? +firstM[1] : 0, loop: loopM ? loopM[1] : "loop" });
-    }
-    return { ops, insts };
+    });
   },
   parseTimelineXml: function (xmlStr) {
+    const doc = new DOMParser().parseFromString(xmlStr, "text/xml");
     const fills = {};
-    const fRe = /<FillStyle\s+index="([^"]+)"[\s\S]*?<\/FillStyle>/g;
-    let m;
-    while ((m = fRe.exec(xmlStr)) !== null) {
-      const cM = /color="([^"]+)"/.exec(m[0]);
-      fills[m[1]] = cM ? cM[1] : "#fbbf24";
-    }
+    doc.querySelectorAll("FillStyle").forEach(fs => {
+      const idx = fs.getAttribute("index");
+      const sc = fs.querySelector("SolidColor, GradientEntry");
+      fills[idx] = sc ? (sc.getAttribute("color") || "#fbbf24") : "#fbbf24";
+    });
     const strokes = {};
-    const sRe = /<StrokeStyle\s+index="([^"]+)"[\s\S]*?<\/StrokeStyle>/g;
-    while ((m = sRe.exec(xmlStr)) !== null) {
-      const cM = /color="([^"]+)"/.exec(m[0]);
-      const wM = /weight="([^"]+)"/.exec(m[0]);
-      strokes[m[1]] = { color: cM ? cM[1] : "#0f172a", w: Math.max(1, wM ? +wM[1] : 1.5) };
-    }
+    doc.querySelectorAll("StrokeStyle").forEach(ss => {
+      const idx = ss.getAttribute("index");
+      const sc = ss.querySelector("SolidColor");
+      strokes[idx] = { color: sc ? (sc.getAttribute("color") || "#0f172a") : "#0f172a", w: Math.max(1, +(ss.getAttribute("weight") || 1.5)) };
+    });
     const layers = [];
     let maxF = 1;
-    const layerRe = /<DOMLayer\b([^>]*)>([\s\S]*?)<\/DOMLayer>/g;
-    let lm;
-    const rawLayers = [];
-    while ((lm = layerRe.exec(xmlStr)) !== null) {
-      if (/layerType="guide"|layerType="folder"/i.test(lm[1])) continue;
-      rawLayers.push(lm[2]);
-    }
+    const rawLayers = Array.from(doc.querySelectorAll("DOMTimeline > layers > DOMLayer")).filter(l => {
+      const lt = (l.getAttribute("layerType") || "").toLowerCase();
+      return lt !== "guide" && lt !== "motionguide" && lt !== "folder";
+    });
     for (let li = rawLayers.length - 1; li >= 0; li--) {
       const fList = [];
-      const frRe = /<DOMFrame\b([^>]*)>([\s\S]*?)<\/DOMFrame>/g;
-      let fm;
-      while ((fm = frRe.exec(rawLayers[li])) !== null) {
-        const sM = /\bindex="(\d+)"/.exec(fm[1]), dM = /\bduration="(\d+)"/.exec(fm[1]);
-        const s = sM ? +sM[1] : 0, d = dM ? +dM[1] : 1;
+      Array.from(rawLayers[li].querySelectorAll(":scope > frames > DOMFrame")).forEach(fr => {
+        const s = +(fr.getAttribute("index") || 0), d = +(fr.getAttribute("duration") || 1);
         if (s + d > maxF) maxF = s + d;
-        fList.push({ s, d, node: this.compileFrameNode(fm[2], fills, strokes) });
-      }
+        const ops = [], insts = [];
+        this.walkElements(fr.querySelector(":scope > elements"), fills, strokes, null, ops, insts);
+        fList.push({ s, d, node: { ops, insts } });
+      });
       if (fList.length) layers.push(fList);
-    }
-    if (!layers.length) {
-      layers.push([{ s: 0, d: 1, node: this.compileFrameNode(xmlStr, fills, strokes) }]);
     }
     return { layers, maxF };
   },
@@ -213,8 +226,11 @@ window.FRUXA_FLA = {
       const node = curF.node;
       for (let i = 0; i < node.ops.length; i++) {
         const op = node.ops[i];
+        ctx.save();
+        if (op.m) ctx.transform(op.m[0], op.m[1], op.m[2], op.m[3], op.m[4], op.m[5]);
         if (op.fill) { ctx.fillStyle = op.fill; ctx.fill(op.path, "evenodd"); drew = true; }
         if (op.stroke) { ctx.strokeStyle = op.stroke.color; ctx.lineWidth = op.stroke.w; ctx.stroke(op.path); drew = true; }
+        ctx.restore();
       }
       for (let i = 0; i < node.insts.length; i++) {
         const ins = node.insts[i];
@@ -223,9 +239,12 @@ window.FRUXA_FLA = {
         if (ins.isBmp) {
           const im = bitmapsMap[ins.ref] || Object.values(bitmapsMap).find(x => ins.ref.includes(x._short));
           if (im && im.complete && im.naturalWidth > 0) { ctx.drawImage(im, 0, 0); drew = true; }
-        } else if (symbolsMap[ins.ref]) {
-          const childF = ins.loop === "single frame" ? ins.firstF : (ins.firstF + (localF - curF.s));
-          if (this.renderTimelineAt(symbolsMap[ins.ref], Math.max(0, childF), symbolsMap, bitmapsMap, ctx, depth + 1)) drew = true;
+        } else {
+          const sym = symbolsMap[ins.ref] || Object.entries(symbolsMap).find(([k]) => k.endsWith("/" + ins.ref) || ins.ref.endsWith("/" + k))?.[1];
+          if (sym) {
+            const childF = ins.loop === "single frame" ? ins.firstF : (ins.firstF + (localF - curF.s));
+            if (this.renderTimelineAt(sym, Math.max(0, childF), symbolsMap, bitmapsMap, ctx, depth + 1)) drew = true;
+          }
         }
         ctx.restore();
       }
@@ -296,7 +315,7 @@ window.FRUXA_FLA = {
           this.setLoaderUi(100, "❌ Purana Binary .FLA format! Adobe Animate se CS6+ FLA/XFL save karein.", false);
           continue;
         }
-        this.setLoaderUi(48, "Parsing symbol timelines & clothes...", false);
+        this.setLoaderUi(48, "Parsing <DOMGroup> trees & clothes...", false);
         const symbolsMap = {}, bitmapsMap = {}, rawImgs = [];
         let domXml = "";
         for (const path of Object.keys(rawMap)) {
@@ -384,4 +403,4 @@ window.FRUXA_FLA = {
       </div>`).join("");
   }
 };
-  
+      
