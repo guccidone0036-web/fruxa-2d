@@ -2,7 +2,7 @@ window.FRUXA_2D_EXPORT = {
   resW: 3840,
   resH: 2160,
   fps: 30,
-  mbps: 80,
+  mbps: 90,
   cancelled: false,
   rec: null,
   fmtTime: function (s) {
@@ -14,7 +14,7 @@ window.FRUXA_2D_EXPORT = {
     return new Promise((res) => {
       if (window.Mp4Muxer) return res(window.Mp4Muxer);
       const s = document.createElement("script");
-      s.src = "https://jsdelivr.net";
+      s.src = ["https:", "", "cdn.jsdelivr.net", "npm", "mp4-muxer@5.1.3", "build", "mp4-muxer.min.js"].join("/");
       s.onload = () => res(window.Mp4Muxer);
       s.onerror = () => res(null);
       document.head.appendChild(s);
@@ -90,12 +90,7 @@ window.FRUXA_2D_EXPORT = {
           output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
           error: () => {}
         });
-        const codecs = ["avc1.640033", "avc1.4d002a", "avc1.42E01E"];
-        let chosenCodec = codecs[2];
-        for (const c of codecs) {
-          const sup = await VideoEncoder.isConfigSupported({ codec: c, width: w, height: h, bitrate: bps, framerate: fps, hardwareAcceleration: "prefer-hardware" });
-          if (sup && sup.supported) { chosenCodec = c; break; }
-        }
+        const chosenCodec = "avc1.42E01E";
         enc.configure({ codec: chosenCodec, width: w, height: h, bitrate: bps, framerate: fps, hardwareAcceleration: "prefer-hardware", latencyMode: "realtime" });
 
         const frameDurUs = Math.round(1000000 / fps);
