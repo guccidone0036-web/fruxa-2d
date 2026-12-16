@@ -316,4 +316,625 @@ window.FRUXA_NLE = {
     const vb = document.getElementById("vidLibList");
     if (vb) vb.innerHTML = renderBlock(this.videosLib, this.vidSel, "vid", "🎬");
   },
-                                        
+  addClip: function (type, label, libIdx) {
+    let item = null, dur = 5.0;
+    if (type === "char") { item = FRUXA_FLA.library[libIdx]; dur = item ? Math.max(2, +(item.frames / this.fps).toFixed(1)) : 5.0; }
+    else if (type === "img") { item = this.imagesLib[libIdx]; dur = 5.0; }
+    else if (type === "vid") { item = this.videosLib[libIdx]; dur = item ? item.dur : 5.0; }
+    this.tracks.push({
+      id: "trk_" + Date.now() + Math.random(),
+      type, label, item,
+      start: +this.curSec.toFixed(1),
+      dur, x: 960, y: 540, scale: 1, rot: 0, flipX: 1,
+      chroma: "none", blend: "source-over",
+      animIn: "none", animLoop: "none", animOut: "none",
+      cropMask: "none", cropW: 1, cropH: 1, speed: 1, pingPong: false,
+      fxBright: 100, fxCont: 100, fxSat: 100, fxBlur: 0,
+      parentId: "", parentOffX: 0, parentOffY: 0,
+      opacity: 1, keyframes: {},
+      camPathA: type === "cam" ? { x: 960, y: 540, scale: 1 } : null,
+      camPathZ: type === "cam" ? { x: 960, y: 540, scale: 1.45 } : null,
+      camEditNode: "A"
+    });
+    this.selectLayer(this.tracks.length - 1);
+    this.syncTimelineEnd();
+    if (type === "vid" && item && item.vid) {
+      item.vid.currentTime = 0.05;
+      item.vid.onseeked = () => this.requestDraw();
+    }
+    this.queueSave(); this.renderTracks(); this.requestDraw();
+  },
+  closeAllPanels: function () {
+    ["camPanel", "animPanel", "blendPanel", "fxPanel", "attachPanel", "cropPanel", "speedPanel", "txtPanel"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = "none";
+    });
+    this.requestDraw();
+  },
+  togglePanel: function (id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const vis = el.style.display === "block";
+    this.closeAllPanels();
+    if (!vis) {
+      if (id === "attachPanel") this.populateAttachList();
+      el.style.display = "block";
+    }
+    this.requestDraw();
+  },
+  deselectAll: function () {
+    this.selIdx = -1;
+    this.closeAllPanels();
+    const ctxBar = document.getElementById("selCtxBar");
+    if (ctxBar) ctxBar.style.display = "none";
+    this.renderTracks();
+    this.requestDraw();
+  },
+  selectLayer: function (i) {
+    this.selIdx = i;
+    this.closeAllPanels();
+    const t = this.tracks[i];
+    const ctxBar = document.getElementById("selCtxBar");
+    if (!t) {
+      if (ctxBar) ctxBar.style.display = "none";
+      this.renderTracks(); this.requestDraw();
+      return;
+    }
+    if (ctxBar) ctxBar.style.display = (t.type === "cam") ? "none" : "flex";
+    const cp = document.getElementById("camPanel");
+    if (cp) cp.style.display = (t.type === "cam") ? "block" : "none";
+    const tb = document.getElementById("txtEditBtn");
+    if (tb) tb.style.display = (t.type === "txt") ? "inline-flex" : "none";
+    const btn = document.getElementById("chromaBtn");
+    if (btn) btn.textContent = (!t.chroma || t.chroma === "none") ? "Chroma Key" : (t.chroma === "blue" ? "Blue Off" : "Green Off");
+    const sl = document.getElementById("sizeSl");
+    if (sl) sl.value = Math.min(4, t.scale || 1);
+    this.renderTracks();
+    this.requestDraw();
+  },
+  setCamNode: function (node) {
+    const t = this.tracks[this.selIdx];
+    if (!t || t.type !== "cam") return;
+    t.camEditNode = node;
+    const p = node === "Z" ? (t.camPathZ || { x: 960, y: 540, scale: 1 }) : (t.camPathA || { x: 960, y: 540, scale: 1 });
+    t.x = p.x; t.y = p.y; t.scale = p.scale;
+    const bA = document.getElementById("camNodeA"), bZ = document.getElementById("camNodeZ");
+    if (bA) bA.classList.toggle("btn-org", node === "A");
+    if (bZ) bZ.classList.toggle("btn-org", node === "Z");
+    this.requestDraw();
+  },
+  syncCamNode: function () {
+    const t = this.tracks[this.selIdx];
+    if (!t || t.type !== "cam") return;
+    const snap = { x: t.x, y: t.y, scale: t.scale };
+    if (t.camEditNode === "Z") t.camPathZ = snap;
+    else t.camPathA = snap;
+  },
+  stageDown: function (e) {
+    const cvs = document.getElementById("stage");
+    if (!cvs) return;
+    const r = cvs.getBoundingClientRect();
+    const pt = e.touches ? e.touches[0] : e;
+    const sx = ((pt.clientX - r.left) / r.width) * 1920;
+    const sy = ((pt.clientY - r.top) / r.height) * 1080;
+    const sel = this.tracks[this.selIdx];
+
+    if (sel && sel.type === "cam") {
+      const checkCam = (nodeName, obj) => {
+        if (!obj) return false;
+        const bw = 1920 / (obj.scale || 1), bh = 1080 / (obj.scale || 1);
+        const rx = obj.x + bw / 2, by = obj.y + bh / 2;
+        if (Math.hypot(sx - rx, sy - by) < 105) {
+          this.setCamNode(nodeName);
+          this.dragInfo = { kind: "camResize", node: nodeName, sx, sy, origScale: obj.scale };
+          return true;
+        }
+        if (Math.abs(sx - obj.x) < bw / 2 && Math.abs(sy - obj.y) < bh / 2) {
+          this.setCamNode(nodeName);
+          this.dragInfo = { kind: "camMove", node: nodeName, sx, sy, ox: obj.x, oy: obj.y };
+          return true;
+        }
+        return false;
+      };
+      if (checkCam("Z", sel.camPathZ) || checkCam("A", sel.camPathA)) return;
+    }
+
+    if (sel && sel.type !== "cam" && sel.type !== "bg") {
+      const cropOpen = document.getElementById("cropPanel") && document.getElementById("cropPanel").style.display === "block";
+      const hw = 190 * (sel.scale || 1) * (sel.cropW || 1), hh = 190 * (sel.scale || 1) * (sel.cropH || 1);
+      if (Math.hypot(sx - (sel.x + hw), sy - (sel.y + hh)) < 100) {
+        this.dragInfo = { kind: cropOpen ? "layerCrop" : "layerResize", sx, sy, origScale: sel.scale || 1 };
+        return;
+      }
+      if (Math.abs(sx - sel.x) < hw && Math.abs(sy - sel.y) < hh) {
+        this.dragInfo = { kind: "layerMove", sx, sy, ox: sel.x, oy: sel.y };
+        return;
+      }
+    }
+
+    for (let i = this.tracks.length - 1; i >= 0; i--) {
+      const tr = this.tracks[i];
+      if (tr.type === "cam" || tr.type === "bg" || this.curSec < tr.start || this.curSec > tr.start + tr.dur) continue;
+      if (Math.abs(sx - tr.x) < 250 * (tr.scale || 1) && Math.abs(sy - tr.y) < 250 * (tr.scale || 1)) {
+        this.selectLayer(i);
+        this.dragInfo = { kind: "layerMove", sx, sy, ox: tr.x, oy: tr.y };
+        return;
+      }
+    }
+    this.deselectAll();
+  },
+  stageMove: function (e) {
+    if (!this.dragInfo) return;
+    if (e.cancelable) e.preventDefault();
+    const cvs = document.getElementById("stage");
+    const r = cvs.getBoundingClientRect();
+    const pt = e.touches ? e.touches[0] : e;
+    const sx = ((pt.clientX - r.left) / r.width) * 1920;
+    const sy = ((pt.clientY - r.top) / r.height) * 1080;
+    const d = this.dragInfo, sel = this.tracks[this.selIdx];
+    if (!sel) return;
+
+    if (d.kind === "layerMove") {
+      sel.x = Math.round(d.ox + (sx - d.sx));
+      sel.y = Math.round(d.oy + (sy - d.sy));
+    } else if (d.kind === "layerResize") {
+      const dist = ((sx - sel.x) + (sy - sel.y)) / 380;
+      sel.scale = Math.max(0.08, Math.min(6.0, +dist.toFixed(2)));
+      const sl = document.getElementById("sizeSl");
+      if (sl) sl.value = Math.min(4, sel.scale);
+    } else if (d.kind === "layerCrop") {
+      const base = 190 * (sel.scale || 1);
+      sel.cropMask = "manual";
+      sel.cropW = Math.max(0.2, Math.min(1.5, +(Math.abs(sx - sel.x) / base).toFixed(2)));
+      sel.cropH = Math.max(0.2, Math.min(1.5, +(Math.abs(sy - sel.y) / base).toFixed(2)));
+    } else if (d.kind === "camMove") {
+      const obj = d.node === "Z" ? sel.camPathZ : sel.camPathA;
+      obj.x = Math.round(d.ox + (sx - d.sx));
+      obj.y = Math.round(d.oy + (sy - d.sy));
+      sel.x = obj.x; sel.y = obj.y;
+    } else if (d.kind === "camResize") {
+      const obj = d.node === "Z" ? sel.camPathZ : sel.camPathA;
+      const halfW = Math.max(120, Math.abs(sx - obj.x));
+      obj.scale = Math.max(0.4, Math.min(4.5, +(960 / halfW).toFixed(2)));
+      sel.scale = obj.scale;
+    }
+    this.requestDraw();
+  },
+  stageUp: function () {
+    if (this.dragInfo) {
+      this.dragInfo = null;
+      this.queueSave();
+    }
+  },
+  flipSel: function () {
+    const t = this.tracks[this.selIdx];
+    if (!t) return;
+    t.flipX = (t.flipX === -1) ? 1 : -1;
+    this.queueSave(); this.requestDraw();
+  },
+  toggleChroma: function () {
+    const t = this.tracks[this.selIdx];
+    if (!t) return;
+    const modes = ["none", "blue", "green"];
+    const next = modes[(modes.indexOf(t.chroma || "none") + 1) % 3];
+    t.chroma = next;
+    const btn = document.getElementById("chromaBtn");
+    if (btn) btn.textContent = next === "none" ? "Chroma Key" : (next === "blue" ? "Blue Off" : "Green Off");
+    this.queueSave(); this.requestDraw();
+  },
+  applyChromaKey: function (sourceEl, w, h, mode) {
+    const cc = this.chromaCvs;
+    cc.width = w; cc.height = h;
+    const cx = cc.getContext("2d", { willReadFrequently: true });
+    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high";
+    cx.drawImage(sourceEl, 0, 0, w, h);
+    const id = cx.getImageData(0, 0, w, h);
+    const d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      if (mode === "blue") {
+        const diff = b - Math.max(r, g);
+        if (b > 95 && diff > 25) {
+          d[i + 3] = diff > 65 ? 0 : Math.round(255 * (1 - (diff - 25) / 40));
+          d[i + 2] = Math.min(b, Math.max(r, g));
+        }
+      } else if (mode === "green") {
+        const diff = g - Math.max(r, b);
+        if (g > 95 && diff > 25) {
+          d[i + 3] = diff > 65 ? 0 : Math.round(255 * (1 - (diff - 25) / 40));
+          d[i + 1] = Math.min(g, Math.max(r, b));
+        }
+      }
+    }
+    cx.putImageData(id, 0, 0);
+    return cc;
+  },
+  addCameraShot: function () {
+    this.addClip("cam", "2D Camera (A→Z)", -1);
+    this.setCamNode("A");
+  },
+  nudge: function (dx, dy) {
+    const t = this.tracks[this.selIdx];
+    if (!t) return;
+    t.x += dx; t.y += dy;
+    this.syncCamNode(); this.queueSave(); this.requestDraw();
+  },
+  resizeSel: function (delta) {
+    const t = this.tracks[this.selIdx];
+    if (!t) return;
+    t.scale = Math.max(0.05, Math.min(8.0, +((t.scale || 1) + delta).toFixed(2)));
+    const sl = document.getElementById("sizeSl");
+    if (sl) sl.value = Math.min(4, t.scale);
+    this.syncCamNode(); this.queueSave(); this.requestDraw();
+  },
+  setProp: function (prop, val) {
+    const t = this.tracks[this.selIdx];
+    if (!t) return;
+    t[prop] = (typeof val === "string" && isNaN(val)) ? val : +val;
+    if (prop === "txtText") t.label = "💬 " + val.slice(0, 14);
+    if (prop === "cropMask" && val === "none") { t.cropW = 1; t.cropH = 1; }
+    this.syncCamNode(); this.queueSave(); this.renderTracks(); this.requestDraw();
+  },
+  populateAttachList: function () {
+    const sel = document.getElementById("attachTargetSel");
+    const cur = this.tracks[this.selIdx];
+    if (!sel || !cur) return;
+    sel.innerHTML = `<option value="">-- None (Free Layer) --</option>` +
+      this.tracks.filter(x => x.id !== cur.id && x.type !== "cam" && x.type !== "bg")
+        .map(x => `<option value="${x.id}" ${cur.parentId === x.id ? "selected" : ""}>${x.label}</option>`).join("");
+  },
+  setAttach: function (parentId) {
+    const cur = this.tracks[this.selIdx];
+    if (!cur) return;
+    cur.parentId = parentId || "";
+    const par = this.tracks.find(x => x.id === parentId);
+    if (par) {
+      cur.parentOffX = cur.x - par.x;
+      cur.parentOffY = cur.y - par.y;
+    }
+    this.queueSave(); this.requestDraw();
+  },
+  moveLayerOrder: function (dir) {
+    const i = this.selIdx, j = i + dir;
+    if (i < 0 || j < 0 || j >= this.tracks.length) return;
+    const tmp = this.tracks[i]; this.tracks[i] = this.tracks[j]; this.tracks[j] = tmp;
+    this.selIdx = j;
+    this.queueSave(); this.renderTracks(); this.requestDraw();
+  },
+  shiftClipTime: function (deltaSec) {
+    const t = this.tracks[this.selIdx];
+    if (!t) return;
+    t.start = Math.max(0, +(t.start + deltaSec).toFixed(1));
+    this.syncTimelineEnd(); this.queueSave(); this.renderTracks(); this.requestDraw();
+  },
+  resizeDur: function (deltaSec) {
+    const t = this.tracks[this.selIdx];
+    if (!t) return;
+    t.dur = Math.max(0.5, +(t.dur + deltaSec).toFixed(1));
+    this.syncTimelineEnd(); this.queueSave(); this.renderTracks(); this.requestDraw();
+  },
+  replaceSelected: async function (inp) {
+    const t = this.tracks[this.selIdx];
+    const f = inp.files[0];
+    if (!t || !f) return;
+    if (/\.(mp4|webm|mov)$/i.test(f.name)) {
+      const vid = document.createElement("video");
+      vid.src = URL.createObjectURL(f); vid.muted = true; vid.playsInline = true;
+      vid.onloadedmetadata = () => {
+        t.type = "vid"; t.label = f.name; t.item = { name: f.name, vid, dur: vid.duration || 5 }; t.lastCvs = null;
+        vid.currentTime = 0.05; vid.onseeked = () => { this.queueSave(); this.renderTracks(); this.requestDraw(); };
+      };
+    } else {
+      const img = /\.psd$/i.test(f.name) ? await this.decodePsdToImg(f) : new Image();
+      if (!/\.psd$/i.test(f.name)) {
+        img.src = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(rd.result); rd.readAsDataURL(f); });
+        await new Promise(r => { img.onload = r; img.onerror = r; });
+      }
+      if (t.type !== "bg") t.type = "img";
+      t.label = (t.type === "bg" ? "🖼️ BG: " : "") + f.name;
+      t.item = { name: f.name, img }; t.lastCvs = null;
+      this.queueSave(); this.renderTracks(); this.requestDraw();
+    }
+    inp.value = "";
+  },
+  addKeyframe: function () {
+    const t = this.tracks[this.selIdx];
+    if (!t) return alert("Pehle koi layer select karein!");
+    const f = Math.round(this.curSec * this.fps);
+    t.keyframes[f] = { x: t.x, y: t.y, scale: t.scale, rot: t.rot, flipX: t.flipX || 1, opacity: t.opacity };
+    this.queueSave(); this.renderTracks();
+  },
+  delKeyframe: function () {
+    const t = this.tracks[this.selIdx];
+    if (!t) return;
+    const f = Math.round(this.curSec * this.fps);
+    const keys = Object.keys(t.keyframes || {}).map(Number);
+    if (!keys.length) return;
+    let near = keys[0];
+    keys.forEach(k => { if (Math.abs(k - f) < Math.abs(near - f)) near = k; });
+    if (Math.abs(near - f) <= 8) {
+      delete t.keyframes[near];
+      this.queueSave(); this.renderTracks(); this.requestDraw();
+    }
+  },
+  splitClip: function () {
+    const t = this.tracks[this.selIdx];
+    if (!t || this.curSec <= t.start || this.curSec >= t.start + t.dur) return;
+    const firstDur = +(this.curSec - t.start).toFixed(1), secondDur = +(t.dur - firstDur).toFixed(1);
+    t.dur = firstDur;
+    const copy = { ...t, id: "trk_" + Date.now(), start: +this.curSec.toFixed(1), dur: secondDur, keyframes: JSON.parse(JSON.stringify(t.keyframes)) };
+    this.tracks.splice(this.selIdx + 1, 0, copy);
+    this.syncTimelineEnd(); this.queueSave(); this.renderTracks();
+  },
+  delSelected: function () {
+    if (this.selIdx < 0) return;
+    this.tracks.splice(this.selIdx, 1);
+    this.deselectAll();
+    this.syncTimelineEnd(); this.queueSave(); this.renderTracks(); this.requestDraw();
+  },
+  scrubEvent: function (e) {
+    if (e.type === "touchmove" && e.cancelable) e.preventDefault();
+    if (e.target && e.target.closest && e.target.closest(".clip-bar") && e.type === "click") return;
+    const box = document.getElementById("nleTracks");
+    if (!box) return;
+    const r = box.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const ratio = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+    this.seek(ratio * this.totalSec, true);
+  },
+  seek: function (sec, fastScrub) {
+    this.curSec = Math.max(0, Math.min(this.totalSec, +sec));
+    const lbl = document.getElementById("timeLbl");
+    if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
+    const ph = document.getElementById("nlePlayhead");
+    if (ph) ph.style.left = ((this.curSec / this.totalSec) * 100) + "%";
+    if (!fastScrub && window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
+      try { FRUXA_2D_AUDIO.au.currentTime = this.curSec; } catch (e) {}
+    }
+    this.tracks.forEach(t => {
+      if (t.type === "vid" && t.item && t.item.vid && this.curSec >= t.start && this.curSec <= t.start + t.dur) {
+        try {
+          const spd = t.speed || 1;
+          let rel = (this.curSec - t.start) * spd;
+          const vd = t.item.vid.duration || t.dur;
+          if (t.pingPong) {
+            const cyc = rel % (vd * 2);
+            rel = cyc > vd ? (vd * 2 - cyc) : cyc;
+          } else rel = rel % vd;
+          t.item.vid.currentTime = Math.max(0, rel);
+        } catch (e) {}
+      }
+    });
+    if (!fastScrub) this.renderTracks();
+    this.requestDraw();
+  },
+  togglePlay: function () {
+    this.playing = !this.playing;
+    const b = document.getElementById("nlePlayBtn");
+    if (b) b.textContent = this.playing ? "⏸" : "▶";
+    if (this.playing) {
+      if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
+        FRUXA_2D_AUDIO.au.currentTime = this.curSec;
+        FRUXA_2D_AUDIO.au.play().catch(() => {});
+      }
+      this.lastTick = performance.now();
+      const loop = (now) => {
+        if (!this.playing) return;
+        const dt = (now - this.lastTick) / 1000;
+        this.lastTick = now;
+        this.curSec += dt;
+        if (this.curSec >= this.totalSec) this.curSec = 0;
+        const lbl = document.getElementById("timeLbl");
+        if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
+        const ph = document.getElementById("nlePlayhead");
+        if (ph) ph.style.left = ((this.curSec / this.totalSec) * 100) + "%";
+        this.tracks.forEach(t => {
+          if (t.type === "vid" && t.item && t.item.vid && this.curSec >= t.start && this.curSec <= t.start + t.dur) {
+            t.item.vid.playbackRate = t.speed || 1;
+            if (t.item.vid.paused) t.item.vid.play().catch(() => {});
+          }
+        });
+        this.drawStage();
+        this.rafId = requestAnimationFrame(loop);
+      };
+      this.rafId = requestAnimationFrame(loop);
+    } else {
+      cancelAnimationFrame(this.rafId);
+      if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) FRUXA_2D_AUDIO.au.pause();
+      this.tracks.forEach(t => { if (t.type === "vid" && t.item && t.item.vid) t.item.vid.pause(); });
+      this.renderTracks(); this.requestDraw();
+    }
+  },
+  getInterp: function (t, f) {
+    const keys = Object.keys(t.keyframes || {}).map(Number).sort((a, b) => a - b);
+    if (!keys.length) return { ...t };
+    if (f <= keys[0]) return { ...t, ...t.keyframes[keys[0]] };
+    if (f >= keys[keys.length - 1]) return { ...t, ...t.keyframes[keys[keys.length - 1]] };
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (f >= keys[i] && f <= keys[i + 1]) {
+        const r = (f - keys[i]) / (keys[i + 1] - keys[i]);
+        const a = t.keyframes[keys[i]], b = t.keyframes[keys[i + 1]];
+        return { ...t, x: a.x + (b.x - a.x) * r, y: a.y + (b.y - a.y) * r, scale: a.scale + (b.scale - a.scale) * r, rot: a.rot + (b.rot - a.rot) * r, flipX: a.flipX || 1, opacity: a.opacity + (b.opacity - a.opacity) * r };
+      }
+    }
+    return { ...t };
+  },
+  getCamAZ: function (camTrack, sec) {
+    const a = camTrack.camPathA || { x: 960, y: 540, scale: 1 };
+    const z = camTrack.camPathZ || a;
+    const r = Math.max(0, Math.min(1, (sec - camTrack.start) / Math.max(0.1, camTrack.dur)));
+    return { x: a.x + (z.x - a.x) * r, y: a.y + (z.y - a.y) * r, scale: a.scale + (z.scale - a.scale) * r };
+  },
+  applyLayerAnim: function (t, p, sec) {
+    const rel = sec - t.start;
+    const rem = (t.start + t.dur) - sec;
+    const inDur = Math.min(0.6, t.dur * 0.35), outDur = Math.min(0.6, t.dur * 0.35);
+    if (t.animIn && t.animIn !== "none" && rel < inDur) {
+      const k = Math.max(0, rel / inDur);
+      if (t.animIn === "fade") p.opacity *= k;
+      else if (t.animIn === "pop") p.scale *= (0.2 + 0.8 * k);
+      else if (t.animIn === "slideR") p.x -= (1 - k) * 450;
+      else if (t.animIn === "slideL") p.x += (1 - k) * 450;
+      else if (t.animIn === "slideU") p.y += (1 - k) * 350;
+    }
+    if (t.animOut && t.animOut !== "none" && rem < outDur) {
+      const k = Math.max(0, rem / outDur);
+      if (t.animOut === "fade") p.opacity *= k;
+      else if (t.animOut === "slideR") p.x += (1 - k) * 450;
+      else if (t.animOut === "slideL") p.x -= (1 - k) * 450;
+      else if (t.animOut === "slideU") p.y -= (1 - k) * 350;
+    }
+    if (t.animLoop && t.animLoop !== "none") {
+      if (t.animLoop === "pulse") p.scale *= (1 + 0.08 * Math.sin(rel * 6));
+      else if (t.animLoop === "float") p.y += Math.sin(rel * 4) * 22;
+      else if (t.animLoop === "shake") p.x += Math.sin(rel * 28) * 14;
+    }
+    if (t.parentId) {
+      const par = this.tracks.find(x => x.id === t.parentId);
+      if (par) {
+        const pp = this.getInterp(par, Math.round(sec * this.fps));
+        p.x = pp.x + (t.parentOffX || 0);
+        p.y = pp.y + (t.parentOffY || 0);
+      }
+    }
+  },
+  cacheSource: function (t, src, w, h) {
+    if (!t.lastCvs) t.lastCvs = document.createElement("canvas");
+    t.lastCvs.width = w; t.lastCvs.height = h;
+    t.lastCvs.getContext("2d").drawImage(src, 0, 0, w, h);
+  },
+  drawStageTo: function (c, w, h, sec) {
+    c.save();
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = "high";
+    c.clearRect(0, 0, w, h);
+    c.fillStyle = "#0b1121";
+    c.fillRect(0, 0, w, h);
+    c.scale(w / 1920, h / 1080);
+    const f = Math.round(sec * this.fps);
+    const camTrack = this.tracks.find(t => t.type === "cam" && sec >= t.start && sec <= t.start + t.dur);
+    const camEditing = (w === 1920 && !this.playing && this.tracks[this.selIdx] && this.tracks[this.selIdx].type === "cam");
+    if (camTrack && !camEditing) {
+      const cp = Object.keys(camTrack.keyframes || {}).length ? this.getInterp(camTrack, f) : this.getCamAZ(camTrack, sec);
+      c.translate(960, 540);
+      c.scale(cp.scale || 1, cp.scale || 1);
+      c.translate(-(cp.x || 960), -(cp.y || 540));
+    }
+    this.tracks.forEach((t, idx) => {
+      if (t.type === "cam" || sec < t.start || sec > t.start + t.dur) return;
+      const p = this.getInterp(t, f);
+      this.applyLayerAnim(t, p, sec);
+      const localF = Math.round((sec - t.start) * this.fps * (t.speed || 1));
+      const fx = p.flipX || t.flipX || 1;
+      c.save();
+      c.globalAlpha = Math.max(0, Math.min(1, p.opacity != null ? p.opacity : 1));
+      c.globalCompositeOperation = t.blend || "source-over";
+      const br = t.fxBright ?? 100, ct = t.fxCont ?? 100, st = t.fxSat ?? 100, bl = t.fxBlur ?? 0;
+      if (br !== 100 || ct !== 100 || st !== 100 || bl !== 0) {
+        c.filter = `brightness(${br}%) contrast(${ct}%) saturate(${st}%) blur(${bl}px)`;
+      }
+      if (t.cropMask === "circle") {
+        c.beginPath(); c.arc(p.x, p.y, 260 * (p.scale || 1), 0, Math.PI * 2); c.clip();
+      } else if (t.cropMask === "box" || t.cropMask === "manual") {
+        const cw = 190 * (p.scale || 1) * (t.cropW || 0.8), ch = 190 * (p.scale || 1) * (t.cropH || 0.8);
+        c.beginPath(); c.rect(p.x - cw, p.y - ch, cw * 2, ch * 2); c.clip();
+      }
+      if (t.type === "txt") {
+        c.translate(p.x, p.y); c.scale(p.scale || 1, p.scale || 1);
+        const msg = t.txtText || "Hello!";
+        c.font = "bold 46px system-ui";
+        const tw = Math.max(220, c.measureText(msg).width + 70);
+        c.fillStyle = t.txtBg || "#fde047";
+        c.beginPath(); c.roundRect(-tw / 2, -55, tw, 110, 28); c.fill();
+        c.strokeStyle = "#0f172a"; c.lineWidth = 5; c.stroke();
+        c.fillStyle = t.txtColor || "#0f172a"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText(msg, 0, 0);
+      } else if (t.type === "char" && t.item && t.item.rig) {
+        c.translate(p.x, p.y); c.scale(fx, 1); c.translate(-p.x, -p.y);
+        FRUXA_RIG.drawRig(c, t.item.rig, t.item.action, localF, p.x, p.y, p.scale, p.rot, p.opacity);
+      } else if ((t.type === "char" || t.type === "img" || t.type === "bg") && t.item) {
+        const framesArr = t.item.animFrames && t.item.animFrames.length ? t.item.animFrames : (t.item.img ? [t.item.img] : []);
+        const curImg = framesArr.length ? framesArr[Math.floor(localF / 3) % framesArr.length] : null;
+        const readyImg = (curImg && curImg.complete && curImg.naturalWidth > 0) ? curImg : t.lastCvs;
+        if (readyImg) {
+          c.translate(p.x, p.y); c.rotate((p.rot || 0) * Math.PI / 180); c.scale((p.scale || 1) * fx, p.scale || 1);
+          const iw = t.type === "bg" ? 1920 : Math.min(1080, readyImg.naturalWidth || readyImg.width || 420);
+          const ih = t.type === "bg" ? 1080 : (readyImg.naturalHeight || readyImg.height || 420) * (iw / (readyImg.naturalWidth || readyImg.width || 420));
+          if (curImg && curImg.complete && curImg.naturalWidth > 0) this.cacheSource(t, curImg, Math.round(iw), Math.round(ih));
+          const srcEl = (t.chroma && t.chroma !== "none") ? this.applyChromaKey(readyImg, Math.round(iw), Math.round(ih), t.chroma) : readyImg;
+          c.drawImage(srcEl, -iw / 2, -ih / 2, iw, ih);
+        }
+      } else if (t.type === "vid" && t.item && t.item.vid) {
+        c.translate(p.x, p.y); c.rotate((p.rot || 0) * Math.PI / 180); c.scale((p.scale || 1) * fx, p.scale || 1);
+        const vReady = t.item.vid.readyState >= 2;
+        if (vReady) this.cacheSource(t, t.item.vid, 1280, 720);
+        const drawVid = vReady ? t.item.vid : t.lastCvs;
+        if (drawVid) {
+          const srcEl = (t.chroma && t.chroma !== "none") ? this.applyChromaKey(drawVid, 1280, 720, t.chroma) : drawVid;
+          c.drawImage(srcEl, -640, -360, 1280, 720);
+        }
+      }
+      c.restore();
+      if (idx === this.selIdx && !this.playing && w === 1920 && t.type !== "bg") {
+        const hw = 190 * (p.scale || 1) * (t.cropW || 1), hh = 190 * (p.scale || 1) * (t.cropH || 1);
+        c.save();
+        c.setLineDash([12, 8]); c.strokeStyle = "#fde047"; c.lineWidth = 4;
+        c.strokeRect(p.x - hw, p.y - hh, hw * 2, hh * 2);
+        c.setLineDash([]);
+        c.fillStyle = "#fde047"; c.beginPath(); c.arc(p.x + hw, p.y + hh, 24, 0, Math.PI * 2); c.fill();
+        c.fillStyle = "#020617"; c.font = "bold 24px system-ui"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText("↔", p.x + hw, p.y + hh);
+        c.restore();
+      }
+    });
+    if (camEditing && camTrack) {
+      const drawBox = (nodeObj, col, tag) => {
+        const bw = 1920 / (nodeObj.scale || 1), bh = 1080 / (nodeObj.scale || 1);
+        const bx = nodeObj.x - bw / 2, by = nodeObj.y - bh / 2;
+        c.save();
+        c.strokeStyle = col; c.lineWidth = 6;
+        c.strokeRect(bx, by, bw, bh);
+        c.fillStyle = col; c.beginPath(); c.roundRect(bx, by, 140, 48, 10); c.fill();
+        c.fillStyle = "#020617"; c.font = "bold 30px system-ui"; c.fillText("Path " + tag, bx + 16, by + 34);
+        c.fillStyle = col; c.beginPath(); c.arc(bx + bw, by + bh, 24, 0, Math.PI * 2); c.fill();
+        c.fillStyle = "#020617"; c.font = "bold 22px system-ui"; c.textAlign = "center"; c.fillText("↔", bx + bw, by + bh + 7);
+        c.restore();
+      };
+      if (camTrack.camPathA) drawBox(camTrack.camPathA, "#fde047", "A");
+      if (camTrack.camPathZ) drawBox(camTrack.camPathZ, "#38bdf8", "Z");
+    }
+    c.restore();
+  },
+  drawStage: function () {
+    const cvs = document.getElementById("stage");
+    if (cvs) this.drawStageTo(cvs.getContext("2d"), 1920, 1080, this.curSec);
+  },
+  renderTracks: function () {
+    const box = document.getElementById("nleTracks");
+    if (!box) return;
+    const pct = (this.curSec / this.totalSec) * 100;
+    let html = `<div style="position:relative;min-height:110px;padding:4px 0">
+      <div id="nlePlayhead" style="position:absolute;top:0;bottom:0;left:${pct}%;width:2.5px;background:#ef4444;z-index:5;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
+    if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
+      html += `<div style="height:22px;background:linear-gradient(90deg,#7c3aed,#a855f7);border-radius:8px;margin-bottom:4px;padding:2px 8px;font-size:10px;font-weight:700;display:flex;align-items:center">🎵 Voice/Music Track</div>`;
+    }
+    for (let i = this.tracks.length - 1; i >= 0; i--) {
+      const t = this.tracks[i];
+      const left = (t.start / this.totalSec) * 100;
+      const width = Math.max(12, (t.dur / this.totalSec) * 100);
+      const bg = t.type === "cam" ? "linear-gradient(90deg,#d97706,#f59e0b)" : (t.type === "vid" ? "linear-gradient(90deg,#059669,#10b981)" : (t.type === "bg" ? "linear-gradient(90deg,#0f766e,#14b8a6)" : (t.type === "txt" ? "linear-gradient(90deg,#ca8a04,#eab308)" : "linear-gradient(90deg,#1d4ed8,#3b82f6)")));
+      const bdr = i === this.selIdx ? "2.5px solid #fde047" : "1px solid rgba(255,255,255,.25)";
+      const kDots = Object.keys(t.keyframes || {}).map(kf => {
+        const kp = Math.min(96, Math.max(2, ((kf / this.fps) / this.totalSec) * 100));
+        return `<span style="position:absolute;left:${kp}%;top:-6px;color:#ef4444;font-size:12px;z-index:4;pointer-events:none">◆</span>`;
+      }).join("");
+      html += `<div style="height:26px;position:relative;margin-bottom:5px">${kDots}
+              <div class="clip-bar" onclick="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 8px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:pointer;z-index:2">
+          ${t.label}
+        </div>
+      </div>`;
+    }
+    html += `</div>`;
+    box.innerHTML = html;
+  }
+};
