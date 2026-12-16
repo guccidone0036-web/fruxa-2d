@@ -13,11 +13,32 @@ window.FRUXA_FLA = {
       document.head.appendChild(s);
     });
   },
+  parseTwip: function (tok) {
+    if (!tok) return 0;
+    if (tok.startsWith("#")) {
+      const parts = tok.slice(1).split(".");
+      let hi = parseInt(parts[0], 16);
+      if (hi & 0x800000) hi -= 0x1000000;
+      const lo = parts[1] ? parseInt(parts[1], 16) / 256 : 0;
+      return (hi + lo) / 20;
+    }
+    return parseFloat(tok) / 20;
+  },
   fastCompileRegex: function (xmlStr) {
     const fills = {};
-    const fRe = /<FillStyle\s+index="([^"]+)"[\s\S]*?color="([^"]+)"/g;
+    const fRe = /<FillStyle\s+index="([^"]+)"[\s\S]*?<\/FillStyle>/g;
     let m;
-    while ((m = fRe.exec(xmlStr)) !== null) fills[m[1]] = m[2];
+    while ((m = fRe.exec(xmlStr)) !== null) {
+      const cM = /color="([^"]+)"/.exec(m[0]);
+      fills[m[1]] = cM ? cM[1] : "#fbbf24";
+    }
+    const strokes = {};
+    const sRe = /<StrokeStyle\s+index="([^"]+)"[\s\S]*?<\/StrokeStyle>/g;
+    while ((m = sRe.exec(xmlStr)) !== null) {
+      const cM = /color="([^"]+)"/.exec(m[0]);
+      const wM = /weight="([^"]+)"/.exec(m[0]);
+      strokes[m[1]] = { color: cM ? cM[1] : "#0f172a", w: Math.max(1, wM ? +wM[1] : 1.5) };
+    }
 
     const ops = [];
     const eRe = /<Edge\b([^>]*)\/>/g;
@@ -26,23 +47,30 @@ window.FRUXA_FLA = {
       const edM = /edges="([^"]+)"/.exec(attrs);
       if (!edM) continue;
       const fM = /fillStyle1="([^"]+)"/.exec(attrs) || /fillStyle0="([^"]+)"/.exec(attrs);
-      const tokens = edM[1].match(/[!|/[\]()]|[+-]?\d*\.?\d+/g);
+      const stM = /strokeStyle="([^"]+)"/.exec(attrs);
+      const tokens = edM[1].match(/[!|/[\]()SsCc]|#[0-9A-Fa-f.]+|[+-]?\d*\.?\d+/g);
       if (!tokens || tokens.length < 3) continue;
       const path = new Path2D();
       let i = 0, cx = 0, cy = 0;
       while (i < tokens.length) {
         const tk = tokens[i];
         if (tk === "!" && i + 2 < tokens.length) {
-          cx = +tokens[i + 1] / 20; cy = +tokens[i + 2] / 20; path.moveTo(cx, cy); i += 3;
+          cx = this.parseTwip(tokens[i + 1]); cy = this.parseTwip(tokens[i + 2]);
+          path.moveTo(cx, cy); i += 3;
         } else if ((tk === "|" || tk === "/") && i + 2 < tokens.length) {
-          cx = +tokens[i + 1] / 20; cy = +tokens[i + 2] / 20; path.lineTo(cx, cy); i += 3;
+          cx = this.parseTwip(tokens[i + 1]); cy = this.parseTwip(tokens[i + 2]);
+          path.lineTo(cx, cy); i += 3;
         } else if ((tk === "[" || tk === "(") && i + 4 < tokens.length) {
-          const qx = +tokens[i + 1] / 20, qy = +tokens[i + 2] / 20;
-          cx = +tokens[i + 3] / 20; cy = +tokens[i + 4] / 20;
+          const qx = this.parseTwip(tokens[i + 1]), qy = this.parseTwip(tokens[i + 2]);
+          cx = this.parseTwip(tokens[i + 3]); cy = this.parseTwip(tokens[i + 4]);
           path.quadraticCurveTo(qx, qy, cx, cy); i += 5;
         } else i++;
       }
-      ops.push({ path, fill: (fM && fills[fM[1]]) ? fills[fM[1]] : "#fbbf24" });
+      ops.push({
+        path,
+        fill: (fM && fills[fM[1]]) ? fills[fM[1]] : null,
+        stroke: (stM && strokes[stM[1]]) ? strokes[stM[1]] : null
+      });
     }
 
     const insts = [];
@@ -63,12 +91,12 @@ window.FRUXA_FLA = {
     return { ops, insts };
   },
   renderCompiled: function (node, symbolsMap, bitmapsMap, ctx, depth) {
-    if (!node || depth > 4) return false;
+    if (!node || depth > 5) return false;
     let drew = false;
     for (let i = 0; i < node.ops.length; i++) {
-      ctx.fillStyle = node.ops[i].fill;
-      ctx.fill(node.ops[i].path);
-      drew = true;
+      const op = node.ops[i];
+      if (op.fill) { ctx.fillStyle = op.fill; ctx.fill(op.path); drew = true; }
+      if (op.stroke) { ctx.strokeStyle = op.stroke.color; ctx.lineWidth = op.stroke.w; ctx.stroke(op.path); drew = true; }
     }
     for (let i = 0; i < node.insts.length; i++) {
       const ins = node.insts[i];
@@ -83,6 +111,33 @@ window.FRUXA_FLA = {
       ctx.restore();
     }
     return drew;
+  },
+  computeAutoBox: function (compiledTimeline, symbolsMap, bitmapsMap, fallbackKey) {
+    const c = document.createElement("canvas");
+    c.width = 900; c.height = 900;
+    const cx = c.getContext("2d", { willReadFrequently: true });
+    cx.translate(450, 450); cx.scale(0.35, 0.35);
+    let drew = false;
+    if (compiledTimeline.length) {
+      compiledTimeline.forEach(fl => { if (fl[0] && this.renderCompiled(fl[0].node, symbolsMap, bitmapsMap, cx, 0)) drew = true; });
+    }
+    if (!drew && fallbackKey) this.renderCompiled(symbolsMap[fallbackKey], symbolsMap, bitmapsMap, cx, 0);
+    const d = cx.getImageData(0, 0, 900, 900).data;
+    let minX = 900, minY = 900, maxX = 0, maxY = 0, found = false;
+    for (let y = 0; y < 900; y += 3) {
+      for (let x = 0; x < 900; x += 3) {
+        if (d[(y * 900 + x) * 4 + 3] > 15) {
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+          found = true;
+        }
+      }
+    }
+    if (!found) return { ox: 0, oy: 0, sc: 0.45 };
+    const cxWorld = ((minX + maxX) / 2 - 450) / 0.35;
+    const cyWorld = ((minY + maxY) / 2 - 450) / 0.35;
+    const span = Math.max(80, (maxX - minX) / 0.35, (maxY - minY) / 0.35);
+    return { ox: -cxWorld, oy: -cyWorld, sc: 560 / span };
   },
   setLoaderUi: function (pct, txt, showPreview) {
     const tab = document.getElementById("flaStudioTab");
@@ -105,9 +160,7 @@ window.FRUXA_FLA = {
     if (!this.pendingChar) return;
     this.library.push(this.pendingChar);
     this.renderLibrary();
-    if (window.FRUXA_NLE) {
-      FRUXA_NLE.addClip("char", this.pendingChar.name, this.library.length - 1);
-    }
+    if (window.FRUXA_NLE) FRUXA_NLE.addClip("char", this.pendingChar.name, this.library.length - 1);
     this.pendingChar = null;
     this.closeFlaTab();
   },
@@ -116,13 +169,15 @@ window.FRUXA_FLA = {
     if (!files.length) return;
     cancelAnimationFrame(this.prevRaf);
     this.pendingChar = null;
-    this.setLoaderUi(8, "Reading .FLA / .XFL archive...", false);
+    this.setLoaderUi(5, "Starting ultra-fast engine...", false);
     const JSZip = await this.loadJSZip();
 
     for (const file of files) {
       try {
-        const zip = await JSZip.loadAsync(file);
-        this.setLoaderUi(28, "Extracting symbols & bitmaps...", false);
+        this.setLoaderUi(12, `Unpacking ${(file.size / 1048576).toFixed(1)} MB archive...`, false);
+        await new Promise(r => setTimeout(r, 15));
+        const buf = await file.arrayBuffer();
+        const zip = await JSZip.loadAsync(buf);
         const symbolsMap = {}, bitmapsMap = {}, rawImgs = [];
         let domXml = "";
         const entries = Object.keys(zip.files).filter(p => !zip.files[p].dir && !/Duplicate Items|Tween/i.test(p));
@@ -143,21 +198,20 @@ window.FRUXA_FLA = {
             if (im.width > 12) { im._short = path.split("/").pop(); bitmapsMap[im._short] = im; rawImgs.push(im); }
           }
           done++;
-          if (done % 12 === 0) {
-            const p = Math.min(82, 30 + Math.round((done / entries.length) * 50));
-            this.setLoaderUi(p, `Compiling character parts (${done}/${entries.length})...`, false);
+          if (done % 25 === 0) {
+            const p = Math.min(84, 15 + Math.round((done / entries.length) * 68));
+            this.setLoaderUi(p, `Compiling vectors (${done}/${entries.length})...`, false);
             await new Promise(r => setTimeout(r, 0));
           }
         }
 
-        this.setLoaderUi(90, "Building animated timeline...", false);
+        this.setLoaderUi(90, "Centering & calibrating character...", false);
         const cleanName = file.name.replace(/\.(fla|xfl|zip)$/i, "");
         const compiledTimeline = [];
         let maxF = 1;
         if (domXml) {
           const layerRe = /<DOMLayer\b[\s\S]*?<\/DOMLayer>/g;
-          let lm;
-          const layerBlocks = [];
+          let lm; const layerBlocks = [];
           while ((lm = layerRe.exec(domXml)) !== null) layerBlocks.push(lm[0]);
           for (let li = layerBlocks.length - 1; li >= 0; li--) {
             const fList = [];
@@ -174,18 +228,22 @@ window.FRUXA_FLA = {
         }
 
         const fallbackKey = Object.keys(symbolsMap).sort((a, b) => symbolsMap[b].ops.length - symbolsMap[a].ops.length)[0] || "";
+        const box = this.computeAutoBox(compiledTimeline, symbolsMap, bitmapsMap, fallbackKey);
+
         const thumbCvs = document.createElement("canvas"); thumbCvs.width = 140; thumbCvs.height = 140;
-        const tcx = thumbCvs.getContext("2d"); tcx.translate(70, 70); tcx.scale(0.2, 0.2);
-        if (compiledTimeline.length) {
-          compiledTimeline.forEach(fl => { if (fl[0]) this.renderCompiled(fl[0].node, symbolsMap, bitmapsMap, tcx, 0); });
-        } else if (fallbackKey) this.renderCompiled(symbolsMap[fallbackKey], symbolsMap, bitmapsMap, tcx, 0);
+        const tcx = thumbCvs.getContext("2d"); tcx.translate(70, 70); tcx.scale(0.2 * box.sc, 0.2 * box.sc); tcx.translate(box.ox, box.oy);
+        if (compiledTimeline.length) compiledTimeline.forEach(fl => { if (fl[0]) this.renderCompiled(fl[0].node, symbolsMap, bitmapsMap, tcx, 0); });
+        else if (fallbackKey) this.renderCompiled(symbolsMap[fallbackKey], symbolsMap, bitmapsMap, tcx, 0);
         else if (rawImgs.length) tcx.drawImage(rawImgs[0], -250, -250, 500, 500);
         const thumbImg = new Image(); thumbImg.src = thumbCvs.toDataURL();
 
         const livePlayer = {
           isLiveFla: true, maxF: Math.max(1, maxF),
           drawAt: (c, localF, iw, ih) => {
-            c.save(); c.scale(iw / 700, ih / 700);
+            c.save();
+            const k = (iw / 650) * box.sc;
+            c.scale(k, k);
+            c.translate(box.ox, box.oy);
             const fIdx = localF % Math.max(1, maxF);
             let drew = false;
             for (let li = 0; li < compiledTimeline.length; li++) {
@@ -194,7 +252,7 @@ window.FRUXA_FLA = {
               if (curF && this.renderCompiled(curF.node, symbolsMap, bitmapsMap, c, 0)) drew = true;
             }
             if (!drew && fallbackKey) drew = this.renderCompiled(symbolsMap[fallbackKey], symbolsMap, bitmapsMap, c, 0);
-            if (!drew && rawImgs.length) c.drawImage(rawImgs[Math.floor(localF / 3) % rawImgs.length], -iw / 2, -ih / 2, iw, ih);
+            if (!drew && rawImgs.length) c.drawImage(rawImgs[Math.floor(localF / 3) % rawImgs.length], -300, -300, 600, 600);
             c.restore();
           }
         };
@@ -210,7 +268,7 @@ window.FRUXA_FLA = {
             const px = pCvs.getContext("2d");
             px.clearRect(0, 0, pCvs.width, pCvs.height);
             px.save(); px.translate(pCvs.width / 2, pCvs.height / 2);
-            livePlayer.drawAt(px, pf++, 220, 220);
+            livePlayer.drawAt(px, pf++, 230, 230);
             px.restore();
             this.prevRaf = requestAnimationFrame(runPrev);
           };
@@ -240,4 +298,3 @@ window.FRUXA_FLA = {
       </div>`).join("");
   }
 };
-              
