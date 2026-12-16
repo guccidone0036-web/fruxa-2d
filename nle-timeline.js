@@ -762,7 +762,8 @@ window.FRUXA_NLE = {
   getCamAZ: function (camTrack, sec) {
     const a = camTrack.camPathA || { x: 960, y: 540, scale: 1 };
     const z = camTrack.camPathZ || a;
-    const r = Math.max(0, Math.min(1, (sec - camTrack.start) / Math.max(0.1, camTrack.dur)));
+    const raw = Math.max(0, Math.min(1, (sec - camTrack.start) / Math.max(0.1, camTrack.dur)));
+    const r = raw * raw * (3 - 2 * raw);
     return { x: a.x + (z.x - a.x) * r, y: a.y + (z.y - a.y) * r, scale: a.scale + (z.scale - a.scale) * r };
   },
   applyLayerAnim: function (t, p, sec) {
@@ -813,7 +814,7 @@ window.FRUXA_NLE = {
     c.scale(w / 1920, h / 1080);
     const f = Math.round(sec * this.fps);
     const camTrack = this.tracks.find(t => t.type === "cam" && sec >= t.start && sec <= t.start + t.dur);
-    const camEditing = (w === 1920 && !this.playing && this.tracks[this.selIdx] && this.tracks[this.selIdx].type === "cam");
+    const camEditing = (w === 1280 && !this.playing && this.tracks[this.selIdx] && this.tracks[this.selIdx].type === "cam");
     if (camTrack && !camEditing) {
       const cp = Object.keys(camTrack.keyframes || {}).length ? this.getInterp(camTrack, f) : this.getCamAZ(camTrack, sec);
       c.translate(960, 540);
@@ -878,7 +879,7 @@ window.FRUXA_NLE = {
         }
       }
       c.restore();
-      if (idx === this.selIdx && !this.playing && w === 1920 && t.type !== "bg") {
+      if (idx === this.selIdx && !this.playing && w === 1280 && t.type !== "bg") {
         const hw = 190 * (p.scale || 1) * (t.cropW || 1), hh = 190 * (p.scale || 1) * (t.cropH || 1);
         c.save();
         c.setLineDash([12, 8]); c.strokeStyle = "#fde047"; c.lineWidth = 4;
@@ -910,7 +911,9 @@ window.FRUXA_NLE = {
   },
   drawStage: function () {
     const cvs = document.getElementById("stage");
-    if (cvs) this.drawStageTo(cvs.getContext("2d"), 1920, 1080, this.curSec);
+    if (!cvs) return;
+    if (cvs.width !== 1280) { cvs.width = 1280; cvs.height = 720; }
+    this.drawStageTo(cvs.getContext("2d", { alpha: false }), 1280, 720, this.curSec);
   },
   renderTracks: function () {
     const box = document.getElementById("nleTracks");
