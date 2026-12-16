@@ -2,14 +2,50 @@ window.FRUXA_NLE = {
   tracks: [],
   imagesLib: [],
   videosLib: [],
+  imgSel: new Set(),
+  vidSel: new Set(),
   selIdx: -1,
   curSec: 0,
   totalSec: 12,
   fps: 24,
   playing: false,
-  timer: null,
+  rafId: null,
+  lastTick: 0,
+  saveTimer: null,
+  drawQueued: false,
   chromaCvs: document.createElement("canvas"),
   projId: "proj_" + Date.now(),
+  dragInfo: null,
+  requestDraw: function () {
+    if (this.drawQueued) return;
+    this.drawQueued = true;
+    requestAnimationFrame(() => {
+      this.drawQueued = false;
+      this.drawStage();
+    });
+  },
+  getActiveEnd: function () {
+    if (!this.tracks.length) return 5.0;
+    let maxEnd = 0.5;
+    this.tracks.forEach(t => {
+      const end = (t.start || 0) + (t.dur || 0);
+      if (end > maxEnd) maxEnd = end;
+    });
+    if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au && isFinite(FRUXA_2D_AUDIO.au.duration)) {
+      maxEnd = Math.max(maxEnd, FRUXA_2D_AUDIO.au.duration);
+    }
+    return +maxEnd.toFixed(1);
+  },
+  syncTimelineEnd: function () {
+    this.totalSec = Math.max(2, this.getActiveEnd());
+    if (this.curSec > this.totalSec) this.curSec = this.totalSec;
+    const lbl = document.getElementById("timeLbl");
+    if (lbl) lbl.textContent = `${this.curSec.toFixed(1)}s / ${this.totalSec.toFixed(1)}s`;
+  },
+  queueSave: function () {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.saveDraft(false), 3500);
+  },
   openDB: function () {
     return new Promise((res, rej) => {
       const req = indexedDB.open("Fruxa2DDraftsDB", 1);
@@ -36,7 +72,7 @@ window.FRUXA_NLE = {
       if (cvs) {
         const tc = document.createElement("canvas"); tc.width = 240; tc.height = 135;
         tc.getContext("2d").drawImage(cvs, 0, 0, 240, 135);
-        thumb = tc.toDataURL("image/jpeg", 0.75);
+        thumb = tc.toDataURL("image/jpeg", 0.72);
       }
       const snap = {
         id: manual ? ("proj_" + Date.now()) : this.projId,
@@ -46,11 +82,15 @@ window.FRUXA_NLE = {
         thumb,
         tracks: this.tracks.map(t => ({
           id: t.id, type: t.type, label: t.label, start: t.start, dur: t.dur,
-          x: t.x, y: t.y, scale: t.scale, rot: t.rot, tilt: 0,
-          flipX: t.flipX || 1, chroma: t.chroma || "none", opacity: t.opacity,
-          keyframes: t.keyframes,
-          camPathA: t.camPathA || null,
-          camPathZ: t.camPathZ || null,
+          x: t.x, y: t.y, scale: t.scale, rot: t.rot, flipX: t.flipX || 1,
+          chroma: t.chroma || "none", blend: t.blend || "source-over",
+          animIn: t.animIn || "none", animLoop: t.animLoop || "none", animOut: t.animOut || "none",
+          cropMask: t.cropMask || "none", speed: t.speed || 1, pingPong: !!t.pingPong,
+          fxBright: t.fxBright ?? 100, fxCont: t.fxCont ?? 100, fxSat: t.fxSat ?? 100, fxBlur: t.fxBlur ?? 0,
+          parentId: t.parentId || "", parentOffX: t.parentOffX || 0, parentOffY: t.parentOffY || 0,
+          txtText: t.txtText || "", txtColor: t.txtColor || "#ffffff", txtBg: t.txtBg || "#1e1b4b",
+          opacity: t.opacity, keyframes: t.keyframes,
+          camPathA: t.camPathA || null, camPathZ: t.camPathZ || null,
           imgSrc: t.item && t.item.img ? this.imgToData(t.item.img) : ""
         }))
       };
@@ -76,20 +116,20 @@ window.FRUXA_NLE = {
   applySnap: function (d) {
     if (!d) return;
     this.projId = d.id || ("proj_" + Date.now());
-    this.totalSec = d.totalSec || 12;
     this.tracks = (d.tracks || []).map(t => {
       let item = null;
       if (t.imgSrc) {
         const im = new Image();
-        im.onload = () => this.drawStage();
+        im.onload = () => this.requestDraw();
         im.src = t.imgSrc;
         item = { name: t.label, img: im };
       }
       return { ...t, item };
     });
-    this.selIdx = this.tracks.length - 1;
+    this.selIdx = -1;
+    this.syncTimelineEnd();
     this.renderTracks();
-    this.drawStage();
+    this.requestDraw();
   },
   openHistory: async function () {
     const box = document.getElementById("draftList");
@@ -139,10 +179,11 @@ window.FRUXA_NLE = {
     this.tracks = [];
     this.selIdx = -1;
     this.curSec = 0;
-    this.totalSec = 12;
+    this.syncTimelineEnd();
     document.getElementById("histModal").style.display = "none";
+    this.closeAllPanels();
     this.renderTracks();
-    this.drawStage();
+    this.requestDraw();
   },
   addBg: function (inp) {
     const f = inp.files[0];
@@ -154,13 +195,30 @@ window.FRUXA_NLE = {
       img.onload = () => {
         this.tracks.unshift({
           id: "bg_" + Date.now(), type: "bg", label: "🖼️ BG: " + f.name,
-          item: { name: f.name, img }, start: 0, dur: this.totalSec,
-          x: 960, y: 540, scale: 1, rot: 0, tilt: 0, flipX: 1, chroma: "none", opacity: 1, keyframes: {}
+          item: { name: f.name, img }, start: 0, dur: Math.max(5, this.totalSec),
+          x: 960, y: 540, scale: 1, rot: 0, flipX: 1, chroma: "none", blend: "source-over",
+          animIn: "none", animLoop: "none", animOut: "none", cropMask: "none", speed: 1, pingPong: false,
+          fxBright: 100, fxCont: 100, fxSat: 100, fxBlur: 0, opacity: 1, keyframes: {}
         });
-        this.selIdx = 0; this.saveDraft(false); this.renderTracks(); this.drawStage();
+        this.selectLayer(0);
+        this.syncTimelineEnd(); this.queueSave(); this.renderTracks(); this.requestDraw();
       };
     };
     reader.readAsDataURL(f);
+  },
+  addTextBubble: function () {
+    const txt = prompt("Cartoon Dialogue / Text likhein:", "Namaste Dosto!");
+    if (!txt) return;
+    this.tracks.push({
+      id: "txt_" + Date.now(), type: "txt", label: "💬 " + txt.slice(0, 14),
+      item: null, start: +this.curSec.toFixed(1), dur: 4.0,
+      x: 960, y: 320, scale: 1, rot: 0, flipX: 1, chroma: "none", blend: "source-over",
+      animIn: "pop", animLoop: "none", animOut: "fade", cropMask: "none", speed: 1, pingPong: false,
+      fxBright: 100, fxCont: 100, fxSat: 100, fxBlur: 0,
+      txtText: txt, txtColor: "#0f172a", txtBg: "#fde047", opacity: 1, keyframes: {}
+    });
+    this.selectLayer(this.tracks.length - 1);
+    this.syncTimelineEnd(); this.queueSave(); this.renderTracks(); this.requestDraw();
   },
   decodePsdToImg: async function (file) {
     const u8 = new Uint8Array(await file.arrayBuffer());
@@ -195,6 +253,7 @@ window.FRUXA_NLE = {
       }
       this.imagesLib.push({ name: f.name, img });
     }
+    inp.value = "";
     this.renderMediaLists();
   },
   addVideoMedia: function (inp) {
@@ -207,27 +266,46 @@ window.FRUXA_NLE = {
         this.renderMediaLists();
       };
     });
+    inp.value = "";
+  },
+  toggleMediaSel: function (kind, i) {
+    const s = kind === "img" ? this.imgSel : this.vidSel;
+    if (s.has(i)) s.delete(i); else s.add(i);
+    this.renderMediaLists();
+  },
+  delSelectedMedia: function (kind) {
+    if (kind === "img") { this.imagesLib = this.imagesLib.filter((_, i) => !this.imgSel.has(i)); this.imgSel.clear(); }
+    else { this.videosLib = this.videosLib.filter((_, i) => !this.vidSel.has(i)); this.vidSel.clear(); }
+    this.renderMediaLists();
+  },
+  clearAllMedia: function (kind) {
+    if (kind === "img") { this.imagesLib = []; this.imgSel.clear(); }
+    else { this.videosLib = []; this.vidSel.clear(); }
+    this.renderMediaLists();
   },
   delMedia: function (kind, idx) {
-    if (kind === "img") this.imagesLib.splice(idx, 1);
-    else if (kind === "vid") this.videosLib.splice(idx, 1);
+    if (kind === "img") { this.imagesLib.splice(idx, 1); this.imgSel.clear(); }
+    else { this.videosLib.splice(idx, 1); this.vidSel.clear(); }
     this.renderMediaLists();
   },
   renderMediaLists: function () {
+    const renderBlock = (arr, selSet, kind, icon) => {
+      let bar = arr.length ? `<div style="display:flex;gap:4px;margin-bottom:4px;justify-content:flex-end">
+        ${selSet.size ? `<button class="btn btn-red" onclick="FRUXA_NLE.delSelectedMedia('${kind}')">🗑️ Delete (${selSet.size})</button>` : ""}
+        <button class="btn btn-red" onclick="FRUXA_NLE.clearAllMedia('${kind}')">🧹 Clear All</button>
+      </div>` : "";
+      return bar + arr.map((it, i) => `
+        <div style="background:${selSet.has(i)?'#1e1b4b':'#0f172a'};border:1px solid ${selSet.has(i)?'#fde047':'#334155'};border-radius:9px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:5px">
+          <input type="checkbox" ${selSet.has(i)?"checked":""} onchange="FRUXA_NLE.toggleMediaSel('${kind}',${i})" style="accent-color:#fde047">
+          <span style="font-size:11px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${icon} ${it.name}</span>
+          <button class="btn btn-grn" onclick="FRUXA_NLE.addClip('${kind}','${it.name.replace(/'/g,"")}',${i})">+ Add</button>
+          <button class="btn btn-red" onclick="FRUXA_NLE.delMedia('${kind}',${i})">🗑️</button>
+        </div>`).join("");
+    };
     const ib = document.getElementById("imgLibList");
-    if (ib) ib.innerHTML = this.imagesLib.map((im, i) => `
-      <div style="background:#0f172a;border:1px solid #334155;border-radius:9px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:5px">
-        <span style="font-size:11px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🖼️ ${im.name}</span>
-        <button class="btn btn-grn" onclick="FRUXA_NLE.addClip('img','${im.name.replace(/'/g,"")}',${i})">+ Add</button>
-        <button class="btn btn-red" onclick="FRUXA_NLE.delMedia('img',${i})">🗑️</button>
-      </div>`).join("");
+    if (ib) ib.innerHTML = renderBlock(this.imagesLib, this.imgSel, "img", "🖼️");
     const vb = document.getElementById("vidLibList");
-    if (vb) vb.innerHTML = this.videosLib.map((vd, i) => `
-      <div style="background:#0f172a;border:1px solid #334155;border-radius:9px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:5px">
-        <span style="font-size:11px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🎬 ${vd.name} (${vd.dur}s)</span>
-        <button class="btn btn-grn" onclick="FRUXA_NLE.addClip('vid','${vd.name.replace(/'/g,"")}',${i})">+ Add</button>
-        <button class="btn btn-red" onclick="FRUXA_NLE.delMedia('vid',${i})">🗑️</button>
-      </div>`).join("");
+    if (vb) vb.innerHTML = renderBlock(this.videosLib, this.vidSel, "vid", "🎬");
   },
   addClip: function (type, label, libIdx) {
     let item = null, dur = 5.0;
@@ -238,21 +316,70 @@ window.FRUXA_NLE = {
       id: "trk_" + Date.now() + Math.random(),
       type, label, item,
       start: +this.curSec.toFixed(1),
-      dur, x: 960, y: 540, scale: 1, rot: 0, tilt: 0, flipX: 1, chroma: "none", opacity: 1,
-      keyframes: {},
+      dur, x: 960, y: 540, scale: 1, rot: 0, flipX: 1,
+      chroma: "none", blend: "source-over",
+      animIn: "none", animLoop: "none", animOut: "none",
+      cropMask: "none", speed: 1, pingPong: false,
+      fxBright: 100, fxCont: 100, fxSat: 100, fxBlur: 0,
+      parentId: "", parentOffX: 0, parentOffY: 0,
+      opacity: 1, keyframes: {},
       camPathA: type === "cam" ? { x: 960, y: 540, scale: 1 } : null,
-      camPathZ: type === "cam" ? { x: 960, y: 540, scale: 1.4 } : null,
+      camPathZ: type === "cam" ? { x: 960, y: 540, scale: 1.45 } : null,
       camEditNode: "A"
     });
-    this.selIdx = this.tracks.length - 1;
-    this.totalSec = Math.max(this.totalSec, Math.ceil(this.curSec + dur + 2));
+    this.selectLayer(this.tracks.length - 1);
+    this.syncTimelineEnd();
     if (type === "vid" && item && item.vid) {
       item.vid.currentTime = 0.05;
-      item.vid.onseeked = () => this.drawStage();
+      item.vid.onseeked = () => this.requestDraw();
     }
-    this.saveDraft(false);
+    this.queueSave(); this.renderTracks(); this.requestDraw();
+  },
+  closeAllPanels: function () {
+    ["camPanel", "animPanel", "blendPanel", "fxPanel", "attachPanel", "cropPanel", "speedPanel", "txtPanel"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = "none";
+    });
+  },
+  togglePanel: function (id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const vis = el.style.display === "block";
+    this.closeAllPanels();
+    if (!vis) {
+      if (id === "attachPanel") this.populateAttachList();
+      el.style.display = "block";
+    }
+  },
+  deselectAll: function () {
+    this.selIdx = -1;
+    this.closeAllPanels();
+    const ctxBar = document.getElementById("selCtxBar");
+    if (ctxBar) ctxBar.style.display = "none";
     this.renderTracks();
-    this.drawStage();
+    this.requestDraw();
+  },
+  selectLayer: function (i) {
+    this.selIdx = i;
+    this.closeAllPanels();
+    const t = this.tracks[i];
+    const ctxBar = document.getElementById("selCtxBar");
+    if (!t) {
+      if (ctxBar) ctxBar.style.display = "none";
+      this.renderTracks(); this.requestDraw();
+      return;
+    }
+    if (ctxBar) ctxBar.style.display = (t.type === "cam") ? "none" : "flex";
+    const cp = document.getElementById("camPanel");
+    if (cp) cp.style.display = (t.type === "cam") ? "block" : "none";
+    const tb = document.getElementById("txtEditBtn");
+    if (tb) tb.style.display = (t.type === "txt") ? "inline-flex" : "none";
+    const btn = document.getElementById("chromaBtn");
+    if (btn) btn.textContent = (!t.chroma || t.chroma === "none") ? "🟩 Chroma" : (t.chroma === "blue" ? "🟦 Blue Off" : "🟩 Green Off");
+    const sl = document.getElementById("sizeSl");
+    if (sl) sl.value = Math.min(4, t.scale || 1);
+    this.renderTracks();
+    this.requestDraw();
   },
   setCamNode: function (node) {
     const t = this.tracks[this.selIdx];
@@ -263,7 +390,7 @@ window.FRUXA_NLE = {
     const bA = document.getElementById("camNodeA"), bZ = document.getElementById("camNodeZ");
     if (bA) bA.classList.toggle("btn-org", node === "A");
     if (bZ) bZ.classList.toggle("btn-org", node === "Z");
-    this.drawStage();
+    this.requestDraw();
   },
   syncCamNode: function () {
     const t = this.tracks[this.selIdx];
@@ -272,68 +399,148 @@ window.FRUXA_NLE = {
     if (t.camEditNode === "Z") t.camPathZ = snap;
     else t.camPathA = snap;
   },
+  stageDown: function (e) {
+    const cvs = document.getElementById("stage");
+    if (!cvs) return;
+    const r = cvs.getBoundingClientRect();
+    const pt = e.touches ? e.touches[0] : e;
+    const sx = ((pt.clientX - r.left) / r.width) * 1920;
+    const sy = ((pt.clientY - r.top) / r.height) * 1080;
+    const sel = this.tracks[this.selIdx];
+
+    if (sel && sel.type === "cam") {
+      const checkCam = (nodeName, obj) => {
+        if (!obj) return false;
+        const bw = 1920 / (obj.scale || 1), bh = 1080 / (obj.scale || 1);
+        const rx = obj.x + bw / 2, by = obj.y + bh / 2;
+        if (Math.hypot(sx - rx, sy - by) < 95) {
+          this.setCamNode(nodeName);
+          this.dragInfo = { kind: "camResize", node: nodeName, sx, sy, origScale: obj.scale };
+          return true;
+        }
+        if (Math.abs(sx - obj.x) < bw / 2 && Math.abs(sy - obj.y) < bh / 2) {
+          this.setCamNode(nodeName);
+          this.dragInfo = { kind: "camMove", node: nodeName, sx, sy, ox: obj.x, oy: obj.y };
+          return true;
+        }
+        return false;
+      };
+      if (checkCam("Z", sel.camPathZ) || checkCam("A", sel.camPathA)) return;
+    }
+
+    if (sel && sel.type !== "cam" && sel.type !== "bg") {
+      const hw = 180 * (sel.scale || 1), hh = 180 * (sel.scale || 1);
+      if (Math.hypot(sx - (sel.x + hw), sy - (sel.y + hh)) < 90) {
+        this.dragInfo = { kind: "layerResize", sx, sy, origScale: sel.scale || 1 };
+        return;
+      }
+      if (Math.abs(sx - sel.x) < hw && Math.abs(sy - sel.y) < hh) {
+        this.dragInfo = { kind: "layerMove", sx, sy, ox: sel.x, oy: sel.y };
+        return;
+      }
+    }
+
+    for (let i = this.tracks.length - 1; i >= 0; i--) {
+      const tr = this.tracks[i];
+      if (tr.type === "cam" || tr.type === "bg" || this.curSec < tr.start || this.curSec > tr.start + tr.dur) continue;
+      if (Math.abs(sx - tr.x) < 240 * (tr.scale || 1) && Math.abs(sy - tr.y) < 240 * (tr.scale || 1)) {
+        this.selectLayer(i);
+        this.dragInfo = { kind: "layerMove", sx, sy, ox: tr.x, oy: tr.y };
+        return;
+      }
+    }
+    this.deselectAll();
+  },
+  stageMove: function (e) {
+    if (!this.dragInfo) return;
+    if (e.cancelable) e.preventDefault();
+    const cvs = document.getElementById("stage");
+    const r = cvs.getBoundingClientRect();
+    const pt = e.touches ? e.touches[0] : e;
+    const sx = ((pt.clientX - r.left) / r.width) * 1920;
+    const sy = ((pt.clientY - r.top) / r.height) * 1080;
+    const d = this.dragInfo, sel = this.tracks[this.selIdx];
+    if (!sel) return;
+
+    if (d.kind === "layerMove") {
+      sel.x = Math.round(d.ox + (sx - d.sx));
+      sel.y = Math.round(d.oy + (sy - d.sy));
+    } else if (d.kind === "layerResize") {
+      const dist = ((sx - sel.x) + (sy - sel.y)) / 360;
+      sel.scale = Math.max(0.08, Math.min(6.0, +dist.toFixed(2)));
+      const sl = document.getElementById("sizeSl");
+      if (sl) sl.value = Math.min(4, sel.scale);
+    } else if (d.kind === "camMove") {
+      const obj = d.node === "Z" ? sel.camPathZ : sel.camPathA;
+      obj.x = Math.round(d.ox + (sx - d.sx));
+      obj.y = Math.round(d.oy + (sy - d.sy));
+      sel.x = obj.x; sel.y = obj.y;
+    } else if (d.kind === "camResize") {
+      const obj = d.node === "Z" ? sel.camPathZ : sel.camPathA;
+      const halfW = Math.max(120, Math.abs(sx - obj.x));
+      obj.scale = Math.max(0.4, Math.min(4.5, +(960 / halfW).toFixed(2)));
+      sel.scale = obj.scale;
+    }
+    this.requestDraw();
+  },
+  stageUp: function () {
+    if (this.dragInfo) {
+      this.dragInfo = null;
+      this.queueSave();
+    }
+  },
   flipSel: function () {
     const t = this.tracks[this.selIdx];
-    if (!t) return alert("Pehle koi layer select karein!");
+    if (!t) return;
     t.flipX = (t.flipX === -1) ? 1 : -1;
-    this.saveDraft(false);
-    this.drawStage();
+    this.queueSave(); this.requestDraw();
   },
   toggleChroma: function () {
     const t = this.tracks[this.selIdx];
-    if (!t) return alert("Pehle koi video ya image layer select karein!");
+    if (!t) return;
     const modes = ["none", "blue", "green"];
     const next = modes[(modes.indexOf(t.chroma || "none") + 1) % 3];
     t.chroma = next;
     const btn = document.getElementById("chromaBtn");
     if (btn) btn.textContent = next === "none" ? "🟩 Chroma" : (next === "blue" ? "🟦 Blue Off" : "🟩 Green Off");
-    this.saveDraft(false);
-    this.drawStage();
+    this.queueSave(); this.requestDraw();
   },
   applyChromaKey: function (sourceEl, w, h, mode) {
     const cc = this.chromaCvs;
     cc.width = w; cc.height = h;
     const cx = cc.getContext("2d", { willReadFrequently: true });
+    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high";
     cx.drawImage(sourceEl, 0, 0, w, h);
     const id = cx.getImageData(0, 0, w, h);
     const d = id.data;
     for (let i = 0; i < d.length; i += 4) {
       const r = d[i], g = d[i + 1], b = d[i + 2];
-      if (mode === "blue" && b > 105 && b > r * 1.45 && b > g * 1.35) d[i + 3] = 0;
-      else if (mode === "green" && g > 105 && g > r * 1.4 && g > b * 1.35) d[i + 3] = 0;
+      if (mode === "blue") {
+        const diff = b - Math.max(r, g);
+        if (b > 95 && diff > 25) {
+          d[i + 3] = diff > 65 ? 0 : Math.round(255 * (1 - (diff - 25) / 40));
+          d[i + 2] = Math.min(b, Math.max(r, g));
+        }
+      } else if (mode === "green") {
+        const diff = g - Math.max(r, b);
+        if (g > 95 && diff > 25) {
+          d[i + 3] = diff > 65 ? 0 : Math.round(255 * (1 - (diff - 25) / 40));
+          d[i + 1] = Math.min(g, Math.max(r, b));
+        }
+      }
     }
     cx.putImageData(id, 0, 0);
     return cc;
   },
-  stageTap: function (e) {
-    const cvs = document.getElementById("stage");
-    if (!cvs) return;
-    const r = cvs.getBoundingClientRect();
-    const t = e.touches ? e.touches[0] : e;
-    const sx = ((t.clientX - r.left) / r.width) * 1920;
-    const sy = ((t.clientY - r.top) / r.height) * 1080;
-    for (let i = this.tracks.length - 1; i >= 0; i--) {
-      const tr = this.tracks[i];
-      if (tr.type === "cam" || tr.type === "bg" || this.curSec < tr.start || this.curSec > tr.start + tr.dur) continue;
-      if (Math.abs(sx - tr.x) < 280 * (tr.scale || 1) && Math.abs(sy - tr.y) < 280 * (tr.scale || 1)) {
-        this.selectLayer(i);
-        return;
-      }
-    }
-  },
   addCameraShot: function () {
     this.addClip("cam", "2D Camera (A→Z)", -1);
-    const cp = document.getElementById("camPanel");
-    if (cp) cp.style.display = "block";
     this.setCamNode("A");
   },
   nudge: function (dx, dy) {
     const t = this.tracks[this.selIdx];
     if (!t) return;
     t.x += dx; t.y += dy;
-    this.syncCamNode();
-    this.saveDraft(false);
-    this.drawStage();
+    this.syncCamNode(); this.queueSave(); this.requestDraw();
   },
   resizeSel: function (delta) {
     const t = this.tracks[this.selIdx];
@@ -341,53 +548,63 @@ window.FRUXA_NLE = {
     t.scale = Math.max(0.05, Math.min(8.0, +((t.scale || 1) + delta).toFixed(2)));
     const sl = document.getElementById("sizeSl");
     if (sl) sl.value = Math.min(4, t.scale);
-    this.syncCamNode();
-    this.saveDraft(false);
-    this.drawStage();
+    this.syncCamNode(); this.queueSave(); this.requestDraw();
   },
   setProp: function (prop, val) {
     const t = this.tracks[this.selIdx];
     if (!t) return;
-    t[prop] = +val;
-    this.syncCamNode();
-    this.saveDraft(false);
-    this.drawStage();
+    t[prop] = (typeof val === "string" && isNaN(val)) ? val : +val;
+    if (prop === "txtText") t.label = "💬 " + val.slice(0, 14);
+    this.syncCamNode(); this.queueSave(); this.renderTracks(); this.requestDraw();
+  },
+  populateAttachList: function () {
+    const sel = document.getElementById("attachTargetSel");
+    const cur = this.tracks[this.selIdx];
+    if (!sel || !cur) return;
+    sel.innerHTML = `<option value="">-- None (Free Layer) --</option>` +
+      this.tracks.filter(x => x.id !== cur.id && x.type !== "cam" && x.type !== "bg")
+        .map(x => `<option value="${x.id}" ${cur.parentId === x.id ? "selected" : ""}>${x.label}</option>`).join("");
+  },
+  setAttach: function (parentId) {
+    const cur = this.tracks[this.selIdx];
+    if (!cur) return;
+    cur.parentId = parentId || "";
+    const par = this.tracks.find(x => x.id === parentId);
+    if (par) {
+      cur.parentOffX = cur.x - par.x;
+      cur.parentOffY = cur.y - par.y;
+    }
+    this.queueSave(); this.requestDraw();
   },
   moveLayerOrder: function (dir) {
     const i = this.selIdx, j = i + dir;
     if (i < 0 || j < 0 || j >= this.tracks.length) return;
     const tmp = this.tracks[i]; this.tracks[i] = this.tracks[j]; this.tracks[j] = tmp;
     this.selIdx = j;
-    this.saveDraft(false);
-    this.renderTracks(); this.drawStage();
+    this.queueSave(); this.renderTracks(); this.requestDraw();
   },
   shiftClipTime: function (deltaSec) {
     const t = this.tracks[this.selIdx];
     if (!t) return;
     t.start = Math.max(0, +(t.start + deltaSec).toFixed(1));
-    this.totalSec = Math.max(this.totalSec, Math.ceil(t.start + t.dur + 2));
-    this.saveDraft(false);
-    this.renderTracks(); this.drawStage();
+    this.syncTimelineEnd(); this.queueSave(); this.renderTracks(); this.requestDraw();
   },
   resizeDur: function (deltaSec) {
     const t = this.tracks[this.selIdx];
     if (!t) return;
     t.dur = Math.max(0.5, +(t.dur + deltaSec).toFixed(1));
-    this.totalSec = Math.max(this.totalSec, Math.ceil(t.start + t.dur + 2));
-    this.saveDraft(false);
-    this.renderTracks(); this.drawStage();
+    this.syncTimelineEnd(); this.queueSave(); this.renderTracks(); this.requestDraw();
   },
   replaceSelected: async function (inp) {
-    if (this.selIdx < 0 && this.tracks.length) this.selIdx = this.tracks.length - 1;
     const t = this.tracks[this.selIdx];
     const f = inp.files[0];
-    if (!t || !f) return alert("Pehle koi layer select karein!");
+    if (!t || !f) return;
     if (/\.(mp4|webm|mov)$/i.test(f.name)) {
       const vid = document.createElement("video");
       vid.src = URL.createObjectURL(f); vid.muted = true; vid.playsInline = true;
       vid.onloadedmetadata = () => {
         t.type = "vid"; t.label = f.name; t.item = { name: f.name, vid, dur: vid.duration || 5 };
-        vid.currentTime = 0.05; vid.onseeked = () => { this.saveDraft(false); this.renderTracks(); this.drawStage(); };
+        vid.currentTime = 0.05; vid.onseeked = () => { this.queueSave(); this.renderTracks(); this.requestDraw(); };
       };
     } else {
       const img = /\.psd$/i.test(f.name) ? await this.decodePsdToImg(f) : new Image();
@@ -398,7 +615,7 @@ window.FRUXA_NLE = {
       if (t.type !== "bg") t.type = "img";
       t.label = (t.type === "bg" ? "🖼️ BG: " : "") + f.name;
       t.item = { name: f.name, img };
-      this.saveDraft(false); this.renderTracks(); this.drawStage();
+      this.queueSave(); this.renderTracks(); this.requestDraw();
     }
     inp.value = "";
   },
@@ -407,8 +624,20 @@ window.FRUXA_NLE = {
     if (!t) return alert("Pehle koi layer select karein!");
     const f = Math.round(this.curSec * this.fps);
     t.keyframes[f] = { x: t.x, y: t.y, scale: t.scale, rot: t.rot, flipX: t.flipX || 1, opacity: t.opacity };
-    this.saveDraft(false);
-    alert(`◆ Keyframe saved at ${this.curSec.toFixed(1)}s!`);
+    this.queueSave(); this.renderTracks();
+  },
+  delKeyframe: function () {
+    const t = this.tracks[this.selIdx];
+    if (!t) return;
+    const f = Math.round(this.curSec * this.fps);
+    const keys = Object.keys(t.keyframes || {}).map(Number);
+    if (!keys.length) return;
+    let near = keys[0];
+    keys.forEach(k => { if (Math.abs(k - f) < Math.abs(near - f)) near = k; });
+    if (Math.abs(near - f) <= 8) {
+      delete t.keyframes[near];
+      this.queueSave(); this.renderTracks(); this.requestDraw();
+    }
   },
   splitClip: function () {
     const t = this.tracks[this.selIdx];
@@ -417,37 +646,49 @@ window.FRUXA_NLE = {
     t.dur = firstDur;
     const copy = { ...t, id: "trk_" + Date.now(), start: +this.curSec.toFixed(1), dur: secondDur, keyframes: JSON.parse(JSON.stringify(t.keyframes)) };
     this.tracks.splice(this.selIdx + 1, 0, copy);
-    this.saveDraft(false); this.renderTracks();
+    this.syncTimelineEnd(); this.queueSave(); this.renderTracks();
   },
   delSelected: function () {
     if (this.selIdx < 0) return;
     this.tracks.splice(this.selIdx, 1);
-    this.selIdx = this.tracks.length - 1;
-    this.saveDraft(false); this.renderTracks(); this.drawStage();
+    this.deselectAll();
+    this.syncTimelineEnd(); this.queueSave(); this.renderTracks(); this.requestDraw();
   },
   scrubEvent: function (e) {
-    if (e.target && e.target.closest && e.target.closest(".clip-bar")) return;
+    if (e.type === "touchmove" && e.cancelable) e.preventDefault();
+    if (e.target && e.target.closest && e.target.closest(".clip-bar") && e.type === "click") return;
     const box = document.getElementById("nleTracks");
     if (!box) return;
     const r = box.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const ratio = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
-    this.seek(ratio * this.totalSec);
+    this.seek(ratio * this.totalSec, true);
   },
-  seek: function (sec) {
+  seek: function (sec, fastScrub) {
     this.curSec = Math.max(0, Math.min(this.totalSec, +sec));
     const lbl = document.getElementById("timeLbl");
     if (lbl) lbl.textContent = `${this.curSec.toFixed(1)}s / ${this.totalSec.toFixed(1)}s`;
-    if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
+    const ph = document.getElementById("nlePlayhead");
+    if (ph) ph.style.left = ((this.curSec / this.totalSec) * 100) + "%";
+    if (!fastScrub && window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
       try { FRUXA_2D_AUDIO.au.currentTime = this.curSec; } catch (e) {}
     }
     this.tracks.forEach(t => {
       if (t.type === "vid" && t.item && t.item.vid && this.curSec >= t.start && this.curSec <= t.start + t.dur) {
-        try { t.item.vid.currentTime = Math.max(0, this.curSec - t.start); } catch (e) {}
+        try {
+          const spd = t.speed || 1;
+          let rel = (this.curSec - t.start) * spd;
+          const vd = t.item.vid.duration || t.dur;
+          if (t.pingPong) {
+            const cyc = rel % (vd * 2);
+            rel = cyc > vd ? (vd * 2 - cyc) : cyc;
+          } else rel = rel % vd;
+          t.item.vid.currentTime = Math.max(0, rel);
+        } catch (e) {}
       }
     });
-    this.renderTracks();
-    this.drawStage();
+    if (!fastScrub) this.renderTracks();
+    this.requestDraw();
   },
   togglePlay: function () {
     this.playing = !this.playing;
@@ -458,51 +699,91 @@ window.FRUXA_NLE = {
         FRUXA_2D_AUDIO.au.currentTime = this.curSec;
         FRUXA_2D_AUDIO.au.play().catch(() => {});
       }
-      this.timer = setInterval(() => {
-        this.curSec += 1 / this.fps;
+      this.lastTick = performance.now();
+      const loop = (now) => {
+        if (!this.playing) return;
+        const dt = (now - this.lastTick) / 1000;
+        this.lastTick = now;
+        this.curSec += dt;
         if (this.curSec >= this.totalSec) this.curSec = 0;
         const lbl = document.getElementById("timeLbl");
         if (lbl) lbl.textContent = `${this.curSec.toFixed(1)}s / ${this.totalSec.toFixed(1)}s`;
+        const ph = document.getElementById("nlePlayhead");
+        if (ph) ph.style.left = ((this.curSec / this.totalSec) * 100) + "%";
         this.tracks.forEach(t => {
           if (t.type === "vid" && t.item && t.item.vid && this.curSec >= t.start && this.curSec <= t.start + t.dur) {
+            t.item.vid.playbackRate = t.speed || 1;
             if (t.item.vid.paused) t.item.vid.play().catch(() => {});
           }
         });
-        this.renderTracks();
         this.drawStage();
-      }, 1000 / this.fps);
+        this.rafId = requestAnimationFrame(loop);
+      };
+      this.rafId = requestAnimationFrame(loop);
     } else {
-      clearInterval(this.timer);
+      cancelAnimationFrame(this.rafId);
       if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) FRUXA_2D_AUDIO.au.pause();
       this.tracks.forEach(t => { if (t.type === "vid" && t.item && t.item.vid) t.item.vid.pause(); });
+      this.renderTracks(); this.requestDraw();
     }
   },
   getInterp: function (t, f) {
     const keys = Object.keys(t.keyframes || {}).map(Number).sort((a, b) => a - b);
-    if (!keys.length) return t;
+    if (!keys.length) return { ...t };
     if (f <= keys[0]) return { ...t, ...t.keyframes[keys[0]] };
     if (f >= keys[keys.length - 1]) return { ...t, ...t.keyframes[keys[keys.length - 1]] };
     for (let i = 0; i < keys.length - 1; i++) {
       if (f >= keys[i] && f <= keys[i + 1]) {
         const r = (f - keys[i]) / (keys[i + 1] - keys[i]);
         const a = t.keyframes[keys[i]], b = t.keyframes[keys[i + 1]];
-        return { x: a.x + (b.x - a.x) * r, y: a.y + (b.y - a.y) * r, scale: a.scale + (b.scale - a.scale) * r, rot: a.rot + (b.rot - a.rot) * r, flipX: a.flipX || 1, opacity: a.opacity + (b.opacity - a.opacity) * r };
+        return { ...t, x: a.x + (b.x - a.x) * r, y: a.y + (b.y - a.y) * r, scale: a.scale + (b.scale - a.scale) * r, rot: a.rot + (b.rot - a.rot) * r, flipX: a.flipX || 1, opacity: a.opacity + (b.opacity - a.opacity) * r };
       }
     }
-    return t;
+    return { ...t };
   },
   getCamAZ: function (camTrack, sec) {
     const a = camTrack.camPathA || { x: 960, y: 540, scale: 1 };
     const z = camTrack.camPathZ || a;
     const r = Math.max(0, Math.min(1, (sec - camTrack.start) / Math.max(0.1, camTrack.dur)));
-    return {
-      x: a.x + (z.x - a.x) * r,
-      y: a.y + (z.y - a.y) * r,
-      scale: a.scale + (z.scale - a.scale) * r
-    };
+    return { x: a.x + (z.x - a.x) * r, y: a.y + (z.y - a.y) * r, scale: a.scale + (z.scale - a.scale) * r };
+  },
+  applyLayerAnim: function (t, p, sec) {
+    const rel = sec - t.start;
+    const rem = (t.start + t.dur) - sec;
+    const inDur = Math.min(0.6, t.dur * 0.35), outDur = Math.min(0.6, t.dur * 0.35);
+    if (t.animIn && t.animIn !== "none" && rel < inDur) {
+      const k = Math.max(0, rel / inDur);
+      if (t.animIn === "fade") p.opacity *= k;
+      else if (t.animIn === "pop") p.scale *= (0.2 + 0.8 * k);
+      else if (t.animIn === "slideR") p.x -= (1 - k) * 450;
+      else if (t.animIn === "slideL") p.x += (1 - k) * 450;
+      else if (t.animIn === "slideU") p.y += (1 - k) * 350;
+    }
+    if (t.animOut && t.animOut !== "none" && rem < outDur) {
+      const k = Math.max(0, rem / outDur);
+      if (t.animOut === "fade") p.opacity *= k;
+      else if (t.animOut === "slideR") p.x += (1 - k) * 450;
+      else if (t.animOut === "slideL") p.x -= (1 - k) * 450;
+      else if (t.animOut === "slideU") p.y -= (1 - k) * 350;
+    }
+    if (t.animLoop && t.animLoop !== "none") {
+      if (t.animLoop === "pulse") p.scale *= (1 + 0.08 * Math.sin(rel * 6));
+      else if (t.animLoop === "float") p.y += Math.sin(rel * 4) * 22;
+      else if (t.animLoop === "shake") p.x += Math.sin(rel * 28) * 14;
+    }
+    if (t.parentId) {
+      const par = this.tracks.find(x => x.id === t.parentId);
+      if (par) {
+        const pp = this.getInterp(par, Math.round(sec * this.fps));
+        p.x = pp.x + (t.parentOffX || 0);
+        p.y = pp.y + (t.parentOffY || 0);
+      }
+    }
   },
   drawStageTo: function (c, w, h, sec) {
     c.save();
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = "high";
     c.clearRect(0, 0, w, h);
     c.fillStyle = "#0b1121";
     c.fillRect(0, 0, w, h);
@@ -519,39 +800,62 @@ window.FRUXA_NLE = {
     this.tracks.forEach((t, idx) => {
       if (t.type === "cam" || sec < t.start || sec > t.start + t.dur) return;
       const p = this.getInterp(t, f);
-      const localF = Math.round((sec - t.start) * this.fps);
+      this.applyLayerAnim(t, p, sec);
+      const localF = Math.round((sec - t.start) * this.fps * (t.speed || 1));
       const fx = p.flipX || t.flipX || 1;
       c.save();
-      c.globalAlpha = p.opacity != null ? p.opacity : 1;
-      if (t.type === "char" && t.item && t.item.rig) {
+      c.globalAlpha = Math.max(0, Math.min(1, p.opacity != null ? p.opacity : 1));
+      c.globalCompositeOperation = t.blend || "source-over";
+      const br = t.fxBright ?? 100, ct = t.fxCont ?? 100, st = t.fxSat ?? 100, bl = t.fxBlur ?? 0;
+      if (br !== 100 || ct !== 100 || st !== 100 || bl !== 0) {
+        c.filter = `brightness(${br}%) contrast(${ct}%) saturate(${st}%) blur(${bl}px)`;
+      }
+      if (t.cropMask === "circle") {
+        c.beginPath(); c.arc(p.x, p.y, 260 * (p.scale || 1), 0, Math.PI * 2); c.clip();
+      } else if (t.cropMask === "box") {
+        c.beginPath(); c.rect(p.x - 240 * (p.scale || 1), p.y - 180 * (p.scale || 1), 480 * (p.scale || 1), 360 * (p.scale || 1)); c.clip();
+      }
+      if (t.type === "txt") {
+        c.translate(p.x, p.y); c.scale(p.scale || 1, p.scale || 1);
+        const msg = t.txtText || "Hello!";
+        c.font = "bold 46px system-ui";
+        const tw = Math.max(220, c.measureText(msg).width + 70);
+        c.fillStyle = t.txtBg || "#fde047";
+        c.beginPath(); c.roundRect(-tw / 2, -55, tw, 110, 28); c.fill();
+        c.strokeStyle = "#0f172a"; c.lineWidth = 5; c.stroke();
+        c.fillStyle = t.txtColor || "#0f172a"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText(msg, 0, 0);
+      } else if (t.type === "char" && t.item && t.item.rig) {
         c.translate(p.x, p.y); c.scale(fx, 1); c.translate(-p.x, -p.y);
         FRUXA_RIG.drawRig(c, t.item.rig, t.item.action, localF, p.x, p.y, p.scale, p.rot, p.opacity);
       } else if ((t.type === "char" || t.type === "img" || t.type === "bg") && t.item) {
         const framesArr = t.item.animFrames && t.item.animFrames.length ? t.item.animFrames : (t.item.img ? [t.item.img] : []);
         const curImg = framesArr.length ? framesArr[Math.floor(localF / 3) % framesArr.length] : null;
         if (curImg && curImg.complete && curImg.naturalWidth > 0) {
-          c.translate(p.x, p.y);
-          c.rotate((p.rot || 0) * Math.PI / 180);
-          c.scale((p.scale || 1) * fx, p.scale || 1);
-          const iw = t.type === "bg" ? 1920 : Math.min(920, curImg.naturalWidth || 360);
-          const ih = t.type === "bg" ? 1080 : (curImg.naturalHeight || 360) * (iw / (curImg.naturalWidth || 360));
+          c.translate(p.x, p.y); c.rotate((p.rot || 0) * Math.PI / 180); c.scale((p.scale || 1) * fx, p.scale || 1);
+          const iw = t.type === "bg" ? 1920 : Math.min(1080, curImg.naturalWidth || 420);
+          const ih = t.type === "bg" ? 1080 : (curImg.naturalHeight || 420) * (iw / (curImg.naturalWidth || 420));
           const srcEl = (t.chroma && t.chroma !== "none") ? this.applyChromaKey(curImg, Math.round(iw), Math.round(ih), t.chroma) : curImg;
           c.drawImage(srcEl, -iw / 2, -ih / 2, iw, ih);
         }
       } else if (t.type === "vid" && t.item && t.item.vid) {
-        c.translate(p.x, p.y);
-        c.rotate((p.rot || 0) * Math.PI / 180);
-        c.scale((p.scale || 1) * fx, p.scale || 1);
+        c.translate(p.x, p.y); c.rotate((p.rot || 0) * Math.PI / 180); c.scale((p.scale || 1) * fx, p.scale || 1);
         if (t.item.vid.readyState >= 2) {
-          const srcEl = (t.chroma && t.chroma !== "none") ? this.applyChromaKey(t.item.vid, 640, 360, t.chroma) : t.item.vid;
+          const vw = Math.min(1280, t.item.vid.videoWidth || 1280), vh = Math.min(720, t.item.vid.videoHeight || 720);
+          const srcEl = (t.chroma && t.chroma !== "none") ? this.applyChromaKey(t.item.vid, vw, vh, t.chroma) : t.item.vid;
           c.drawImage(srcEl, -640, -360, 1280, 720);
         }
       }
       c.restore();
       if (idx === this.selIdx && !this.playing && w === 1920 && t.type !== "bg") {
+        const hw = 180 * (p.scale || 1), hh = 180 * (p.scale || 1);
         c.save();
-        c.strokeStyle = "#38bdf8"; c.lineWidth = 4;
-        c.strokeRect(p.x - 160 * p.scale, p.y - 160 * p.scale, 320 * p.scale, 320 * p.scale);
+        c.setLineDash([12, 8]); c.strokeStyle = "#fde047"; c.lineWidth = 4;
+        c.strokeRect(p.x - hw, p.y - hh, hw * 2, hh * 2);
+        c.setLineDash([]);
+        c.fillStyle = "#fde047"; c.beginPath(); c.arc(p.x + hw, p.y + hh, 24, 0, Math.PI * 2); c.fill();
+        c.fillStyle = "#020617"; c.font = "bold 24px system-ui"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText("↔", p.x + hw, p.y + hh);
         c.restore();
       }
     });
@@ -562,8 +866,10 @@ window.FRUXA_NLE = {
         c.save();
         c.strokeStyle = col; c.lineWidth = 6;
         c.strokeRect(bx, by, bw, bh);
-        c.fillStyle = col; c.font = "bold 36px system-ui";
-        c.fillText("Path " + tag, bx + 16, by + 44);
+        c.fillStyle = col; c.beginPath(); c.roundRect(bx, by, 140, 48, 10); c.fill();
+        c.fillStyle = "#020617"; c.font = "bold 30px system-ui"; c.fillText("Path " + tag, bx + 16, by + 34);
+        c.fillStyle = col; c.beginPath(); c.arc(bx + bw, by + bh, 24, 0, Math.PI * 2); c.fill();
+        c.fillStyle = "#020617"; c.font = "bold 22px system-ui"; c.textAlign = "center"; c.fillText("↔", bx + bw, by + bh + 7);
         c.restore();
       };
       if (camTrack.camPathA) drawBox(camTrack.camPathA, "#fde047", "A");
@@ -575,33 +881,27 @@ window.FRUXA_NLE = {
     const cvs = document.getElementById("stage");
     if (cvs) this.drawStageTo(cvs.getContext("2d"), 1920, 1080, this.curSec);
   },
-  selectLayer: function (i) {
-    this.selIdx = i;
-    const t = this.tracks[i];
-    const cp = document.getElementById("camPanel");
-    if (cp) cp.style.display = (t && t.type === "cam") ? "block" : "none";
-    const btn = document.getElementById("chromaBtn");
-    if (btn && t) btn.textContent = (!t.chroma || t.chroma === "none") ? "🟩 Chroma" : (t.chroma === "blue" ? "🟦 Blue Off" : "🟩 Green Off");
-    this.renderTracks();
-    this.drawStage();
-  },
   renderTracks: function () {
     const box = document.getElementById("nleTracks");
     if (!box) return;
     const pct = (this.curSec / this.totalSec) * 100;
     let html = `<div style="position:relative;min-height:110px;padding:4px 0">
-      <div style="position:absolute;top:0;bottom:0;left:${pct}%;width:2.5px;background:#ef4444;z-index:5;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
+      <div id="nlePlayhead" style="position:absolute;top:0;bottom:0;left:${pct}%;width:2.5px;background:#ef4444;z-index:5;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
     if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
       html += `<div style="height:22px;background:linear-gradient(90deg,#7c3aed,#a855f7);border-radius:8px;margin-bottom:4px;padding:2px 8px;font-size:10px;font-weight:700;display:flex;align-items:center">🎵 Voice/Music Track</div>`;
     }
     for (let i = this.tracks.length - 1; i >= 0; i--) {
       const t = this.tracks[i];
       const left = (t.start / this.totalSec) * 100;
-      const width = Math.max(18, (t.dur / this.totalSec) * 100);
-      const bg = t.type === "cam" ? "linear-gradient(90deg,#d97706,#f59e0b)" : (t.type === "vid" ? "linear-gradient(90deg,#059669,#10b981)" : (t.type === "bg" ? "linear-gradient(90deg,#0f766e,#14b8a6)" : "linear-gradient(90deg,#1d4ed8,#3b82f6)"));
+      const width = Math.max(12, (t.dur / this.totalSec) * 100);
+      const bg = t.type === "cam" ? "linear-gradient(90deg,#d97706,#f59e0b)" : (t.type === "vid" ? "linear-gradient(90deg,#059669,#10b981)" : (t.type === "bg" ? "linear-gradient(90deg,#0f766e,#14b8a6)" : (t.type === "txt" ? "linear-gradient(90deg,#ca8a04,#eab308)" : "linear-gradient(90deg,#1d4ed8,#3b82f6)")));
       const bdr = i === this.selIdx ? "2.5px solid #fde047" : "1px solid rgba(255,255,255,.25)";
-      html += `<div style="height:26px;position:relative;margin-bottom:4px">
-        <div class="clip-bar" onclick="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" ontouchstart="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 8px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:pointer;z-index:2">
+      const kDots = Object.keys(t.keyframes || {}).map(kf => {
+        const kp = Math.min(96, Math.max(2, ((kf / this.fps) / this.totalSec) * 100));
+        return `<span style="position:absolute;left:${kp}%;top:-6px;color:#ef4444;font-size:12px;z-index:4;pointer-events:none">◆</span>`;
+      }).join("");
+      html += `<div style="height:26px;position:relative;margin-bottom:5px">${kDots}
+        <div class="clip-bar" onclick="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 8px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:pointer;z-index:2">
           ${t.label}
         </div>
       </div>`;
@@ -610,3 +910,4 @@ window.FRUXA_NLE = {
     box.innerHTML = html;
   }
 };
+  
