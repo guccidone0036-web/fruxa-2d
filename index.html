@@ -14,10 +14,11 @@ body{margin:0;background:radial-gradient(circle at top,#0a0f2c 0%,#03050f 65%,#0
 .btn-red{border-color:#fb7185;background:#580c22;color:#ffe4e6}
 .prof-btn{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#7c3aed);border:1.5px solid #93c5fd;color:#fff;display:grid;place-items:center;cursor:pointer;padding:0}
 .stage-area{background:#02040a;display:grid;place-items:center;padding:5px 8px;border-bottom:1px solid #1e293b}
-canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;border:1.5px solid #38bdf8;border-radius:10px;box-shadow:0 0 20px rgba(56,189,248,.22)}
+canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;border:1.5px solid #38bdf8;border-radius:10px;box-shadow:0 0 20px rgba(56,189,248,.22);touch-action:none}
 .ctrl-bar{display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:#070b1e;border-bottom:1px solid #1e293b;gap:4px;flex-wrap:wrap}
 .layer-bar{display:flex;align-items:center;gap:4px;padding:4px 8px;background:#060919;border-bottom:1px solid #1e293b;overflow-x:auto}
-.nle-wrap{height:94px;background:#050817;overflow-y:auto;padding:4px 8px;border-bottom:1px solid #1e293b}
+.ctx-panel{display:none;background:#091128;border-bottom:1.5px solid #38bdf8;padding:6px 8px;font-size:10px}
+.nle-wrap{height:92px;background:#050817;overflow-y:auto;padding:4px 8px;border-bottom:1px solid #1e293b;touch-action:none}
 .drawer{flex:1;background:#060a1c;overflow-y:auto;padding:6px 10px}
 .neon-dock{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:6px 10px 8px;background:#03050f;border-top:1px solid #1e293b;flex-shrink:0}
 .ncard{border-radius:14px;padding:7px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:700;cursor:pointer;background:#070b1e;transition:.2s}
@@ -27,7 +28,7 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
 .nc-img{border:1.5px solid #fbbf24;color:#fef3c7;box-shadow:0 0 12px rgba(245,158,11,.35)}
 .nc-fla{border:1.5px solid #a855f7;color:#ede9fe;box-shadow:0 0 12px rgba(139,92,246,.35)}
 .ov{position:fixed;inset:0;background:rgba(2,4,12,.95);display:grid;place-items:center;z-index:20;padding:12px;overflow-y:auto}
-.md{background:#090e26;border:1.5px solid #6366f1;border-radius:16px;padding:14px;max-width:420px;width:100%}
+.md{background:#090e26;border:1.5px solid #6366f1;border-radius:16px;padding:14px;max-width:430px;width:100%}
 .exp-box{background:#0f172a;border:1px solid #334155;border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:4px}
 .exp-opt{padding:7px;border-radius:8px;text-align:center;font-size:11px;font-weight:700;color:#94a3b8;cursor:pointer}
 .exp-opt.act{background:#1e293b;color:#38bdf8;border:1px solid #38bdf8}
@@ -36,7 +37,7 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
 <body>
 <div id="authBox" class="ov"><div class="md" style="text-align:center"><h3 style="margin:0 0 8px;color:#38bdf8">🔐 Fruxa 2D Studio</h3><p style="font-size:12px;color:#94a3b8;margin:0 0 14px">Surakshit entry ke liye apne asli Google Account se sign in karein</p><div id="g2dBtn" style="display:flex;justify-content:center"></div></div></div>
 <div id="histModal" class="ov" style="display:none"><div class="md">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="color:#38bdf8">📜 Saved Drafts & History</b><button class="btn btn-red" onclick="histModal.style.display='none'">X</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="color:#38bdf8">📜 Saved Drafts & History</b><button class="btn btn-red" onclick="histModal.style.display='none'">✕</button></div>
   <div style="display:flex;gap:6px;margin-bottom:8px">
     <button class="btn btn-org" style="flex:1;justify-content:center;padding:7px" onclick="FRUXA_NLE.newProject()">+ Create New</button>
     <button class="btn btn-grn" style="flex:1;justify-content:center;padding:7px" onclick="FRUXA_NLE.saveDraft(true)">💾 Save Draft</button>
@@ -44,64 +45,85 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
   <div id="draftList" style="max-height:250px;overflow-y:auto"></div>
 </div></div>
 <div id="expModal" class="ov" style="display:none"><div class="md">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="color:#38bdf8">🎬 Save and Share (MP4 H.264)</b><button class="btn btn-red" onclick="expModal.style.display='none'">X</button></div>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-    <div class="exp-box"><span style="font-size:10px;color:#94a3b8;text-align:center">Resolution</span>
-      <div class="exp-opt" onclick="FRUXA_2D_EXPORT.setRes(7680,4320,this)">8K 4320p</div>
-      <div class="exp-opt act" onclick="FRUXA_2D_EXPORT.setRes(3840,2160,this)">4K 2160p</div>
-      <div class="exp-opt" onclick="FRUXA_2D_EXPORT.setRes(2560,1440,this)">QHD 1440p</div>
-      <div class="exp-opt" onclick="FRUXA_2D_EXPORT.setRes(1920,1080,this)">FHD 1080p</div>
+  <div id="expSetupBox">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="color:#38bdf8">🎬 Save and Share (MP4 H.264)</b><button class="btn btn-red" onclick="expModal.style.display='none'">✕</button></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+      <div class="exp-box"><span style="font-size:10px;color:#94a3b8;text-align:center">Resolution</span>
+        <div class="exp-opt exp-res act" onclick="FRUXA_2D_EXPORT.setRes(3840,2160,this)">4K 2160p</div>
+        <div class="exp-opt exp-res" onclick="FRUXA_2D_EXPORT.setRes(2560,1440,this)">QHD 1440p</div>
+        <div class="exp-opt exp-res" onclick="FRUXA_2D_EXPORT.setRes(1920,1080,this)">FHD 1080p</div>
+      </div>
+      <div class="exp-box"><span style="font-size:10px;color:#94a3b8;text-align:center">Frame Rate</span>
+        <div class="exp-opt exp-fps" onclick="FRUXA_2D_EXPORT.setFps(60,this)">60 FPS</div>
+        <div class="exp-opt exp-fps" onclick="FRUXA_2D_EXPORT.setFps(50,this)">50 FPS</div>
+        <div class="exp-opt exp-fps act" onclick="FRUXA_2D_EXPORT.setFps(30,this)">30 FPS</div>
+        <div class="exp-opt exp-fps" onclick="FRUXA_2D_EXPORT.setFps(24,this)">24 FPS</div>
+      </div>
     </div>
-    <div class="exp-box"><span style="font-size:10px;color:#94a3b8;text-align:center">Frame Rate</span>
-      <div class="exp-opt" onclick="FRUXA_2D_EXPORT.setFps(60,this)">60 FPS</div>
-      <div class="exp-opt" onclick="FRUXA_2D_EXPORT.setFps(50,this)">50 FPS</div>
-      <div class="exp-opt act" onclick="FRUXA_2D_EXPORT.setFps(30,this)">30 FPS</div>
-      <div class="exp-opt" onclick="FRUXA_2D_EXPORT.setFps(24,this)">24 FPS</div>
-    </div>
+    <div style="font-size:10px;color:#94a3b8;display:flex;justify-content:space-between"><span>Low</span><span>Bitrate (Mbps)</span><span>High</span></div>
+    <input id="expBitSl" type="range" min="10" max="120" step="2" value="80" oninput="FRUXA_2D_EXPORT.updateEst()" style="width:100%;margin:6px 0">
+    <div id="expBitInfo" style="font-size:11.5px;color:#f8fafc;margin-bottom:10px">Bitrate: 80.00 Mbps</div>
+    <button id="expGoBtn" class="btn btn-grn" style="width:100%;justify-content:center;padding:9px;font-size:12px" onclick="FRUXA_2D_EXPORT.startRender()">Save as Video (MP4)</button>
   </div>
-  <div style="font-size:10px;color:#94a3b8;display:flex;justify-content:space-between"><span>Low</span><span>Bitrate (Mbps)</span><span>High</span></div>
-  <input id="expBitSl" type="range" min="10" max="120" step="2" value="80" oninput="FRUXA_2D_EXPORT.updateEst()" style="width:100%;margin:6px 0">
-  <div id="expBitInfo" style="font-size:11.5px;color:#f8fafc;margin-bottom:10px">Bitrate: 80.00 Mbps</div>
-  <button id="expGoBtn" class="btn btn-grn" style="width:100%;justify-content:center;padding:9px;font-size:12px" onclick="FRUXA_2D_EXPORT.startRender()">Save as Video (MP4)</button>
+  <div id="expProgBox" style="display:none;text-align:center;padding:18px 8px">
+    <h3 style="margin:0 0 8px;color:#fff;font-size:18px">Saving...</h3>
+    <p style="font-size:11.5px;color:#cbd5e1;margin:0 0 18px">Please don't close Fruxa 2D or turn off your device.</p>
+    <div style="display:flex;justify-content:flex-end;font-size:12px;font-weight:700;color:#fff;margin-bottom:4px"><span id="expProgPct">0%</span></div>
+    <div style="width:100%;height:6px;background:#1e293b;border-radius:999px;overflow:hidden;margin-bottom:22px">
+      <div id="expProgFill" style="width:0%;height:100%;background:#fff;transition:width .15s"></div>
+    </div>
+    <button class="btn btn-red" style="padding:7px 24px;font-size:12px" onclick="FRUXA_2D_EXPORT.cancelRender()">Cancel</button>
+  </div>
 </div></div>
-<div id="rigModal" class="ov" style="display:none"><div class="md">
-  <div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#c084fc">🧩 Character Part Builder (Zero Breakage)</b><button class="btn btn-red" onclick="rigModal.style.display='none'">X</button></div>
-  <input id="rigCharName" placeholder="Character Name (e.g. Raju)" style="width:100%;margin:8px 0;padding:7px 10px;border-radius:10px;background:#0f172a;border:1px solid #38bdf8;color:#fff">
-  <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:11px">
-    <label class="btn"><span id="lbl_head">🙂 Head PNG</span><input type="file" accept="image/*" hidden onchange="FRUXA_RIG.loadPart('head',this)"></label>
-    <label class="btn"><span id="lbl_body">👕 Body PNG</span><input type="file" accept="image/*" hidden onchange="FRUXA_RIG.loadPart('body',this)"></label>
-    <label class="btn"><span id="lbl_armL">💪 Left Arm</span><input type="file" accept="image/*" hidden onchange="FRUXA_RIG.loadPart('armL',this)"></label>
-    <label class="btn"><span id="lbl_armR">💪 Right Arm</span><input type="file" accept="image/*" hidden onchange="FRUXA_RIG.loadPart('armR',this)"></label>
-    <label class="btn"><span id="lbl_legL">🦵 Left Leg</span><input type="file" accept="image/*" hidden onchange="FRUXA_RIG.loadPart('legL',this)"></label>
-    <label class="btn"><span id="lbl_legR">🦵 Right Leg</span><input type="file" accept="image/*" hidden onchange="FRUXA_RIG.loadPart('legR',this)"></label>
+<div id="storeModal" class="ov" style="display:none"><div class="md" style="max-width:450px;background:radial-gradient(circle at top,#1e1b4b,#090d24)">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    <b style="color:#fde047;font-size:13px">👑 Fruxa Animation ★ Premium Store</b>
+    <button class="btn btn-red" onclick="storeModal.style.display='none'">✕</button>
   </div>
-  <button class="btn btn-grn" style="width:100%;justify-content:center;margin-top:10px;padding:8px" onclick="FRUXA_RIG.saveCharacter()">✅ Lock Joints & Create 5 Animations</button>
+  <div style="font-size:9.5px;color:#38bdf8;text-align:center;margin-bottom:8px">High Quality Animations • Best Price • Free Background Music</div>
+  <div id="storeBody" style="max-height:360px;overflow-y:auto"></div>
+</div></div>
+<div id="payModal" class="ov" style="display:none;z-index:30"><div class="md" style="text-align:center">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    <b id="payTitle" style="color:#fde047">Unlock Asset</b>
+    <button class="btn btn-red" onclick="payModal.style.display='none'">✕</button>
+  </div>
+  <p style="font-size:10px;color:#94a3b8;margin:0 0 8px">100% Secure Direct UPI • Exact Amount Locked</p>
+  <img id="payQrImg" style="width:150px;height:150px;border-radius:10px;border:2px solid #38bdf8;background:#fff;padding:4px;margin-bottom:8px">
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">
+    <a id="payPhonePe" class="btn btn-purp" style="justify-content:center;text-decoration:none;padding:6px">PhonePe</a>
+    <a id="payGPay" class="btn btn-grn" style="justify-content:center;text-decoration:none;padding:6px">Google Pay</a>
+    <a id="payUpi" class="btn btn-org" style="justify-content:center;text-decoration:none;padding:6px">Any UPI</a>
+  </div>
+  <input id="payUtrInp" placeholder="Payment ke baad 12-digit UTR ID dalein" style="width:100%;padding:7px 10px;border-radius:10px;background:#0f172a;border:1px solid #38bdf8;color:#fff;font-size:11px;margin-bottom:8px">
+  <button class="btn btn-grn" style="width:100%;justify-content:center;padding:8px" onclick="FRUXA_STORE.confirmPayment()">✅ Verify & Instant Unlock</button>
 </div></div>
 <div class="top">
   <b style="font-size:13px">🎬 Fruxa <span style="color:#38bdf8">2D</span> • 8K</b>
   <div style="display:flex;gap:5px;align-items:center">
     <button class="btn" title="Draft History" onclick="FRUXA_NLE.openHistory()">📜</button>
     <button class="btn btn-grn" onclick="FRUXA_2D_EXPORT.download8KFrame()">🖼️ 8K PNG</button>
-    <button class="btn btn-purp" onclick="FRUXA_2D_EXPORT.openModal()">🎥 4K/8K Video</button>
+    <button class="btn btn-purp" onclick="FRUXA_2D_EXPORT.openModal()">🎥 4K Video</button>
     <button class="prof-btn" title="Profile & Logout" onclick="if(confirm('Account se Logout karna hai?'))FRUXA_2D_AUTH.logout()">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 14.5-4 16 0"/></svg>
     </button>
   </div>
 </div>
 <div class="stage-area">
-  <canvas id="stage" width="1920" height="1080" onclick="FRUXA_NLE.stageTap(event)" ontouchstart="FRUXA_NLE.stageTap(event)"></canvas>
+  <canvas id="stage" width="1920" height="1080" onmousedown="FRUXA_NLE.stageDown(event)" onmousemove="FRUXA_NLE.stageMove(event)" onmouseup="FRUXA_NLE.stageUp()" ontouchstart="FRUXA_NLE.stageDown(event)" ontouchmove="FRUXA_NLE.stageMove(event)" ontouchend="FRUXA_NLE.stageUp()"></canvas>
 </div>
 <div class="ctrl-bar">
   <div style="display:flex;gap:4px;align-items:center">
     <button id="nlePlayBtn" class="btn btn-grn" onclick="FRUXA_NLE.togglePlay()">▶</button>
     <button class="btn" onclick="FRUXA_NLE.splitClip()">✂️ Split</button>
-    <button class="btn" onclick="FRUXA_NLE.addKeyframe()">◆ Key</button>
+    <button class="btn" onclick="FRUXA_NLE.addKeyframe()">+ ◆</button>
+    <button class="btn btn-org" onclick="FRUXA_NLE.delKeyframe()">- ◆</button>
     <button class="btn btn-red" onclick="FRUXA_NLE.delSelected()">🗑️ Stage</button>
   </div>
   <span id="timeLbl" style="font-size:10px;color:#38bdf8;font-weight:700">0.0s / 12.0s</span>
   <div style="display:flex;gap:3px;align-items:center">
     <span style="font-size:9px;color:#94a3b8">Zoom:</span>
-    <input id="sizeSl" type="range" min="0.05" max="4" step="0.05" value="1" oninput="FRUXA_NLE.setProp('scale',this.value)" style="width:52px">
+    <input id="sizeSl" type="range" min="0.05" max="4" step="0.05" value="1" oninput="FRUXA_NLE.setProp('scale',this.value)" style="width:48px">
   </div>
 </div>
 <div class="layer-bar">
@@ -121,20 +143,93 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
   <button class="btn" onclick="FRUXA_NLE.resizeDur(-0.5)">➖ Trim</button>
   <button class="btn" onclick="FRUXA_NLE.resizeDur(0.5)">➕ Extend</button>
 </div>
-<div id="camPanel" style="display:none;background:#091128;border-bottom:1.5px solid #38bdf8;padding:6px 8px">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:10px">
+<div id="selCtxBar" class="layer-bar" style="display:none;background:#0b132b;border-bottom:1.5px solid #6366f1">
+  <button class="btn btn-purp" onclick="FRUXA_NLE.togglePanel('animPanel')">✨ Anim</button>
+  <button class="btn" onclick="FRUXA_NLE.togglePanel('blendPanel')">🌓 Blending</button>
+  <button class="btn btn-org" onclick="FRUXA_NLE.togglePanel('fxPanel')">🎨 Effects</button>
+  <button class="btn btn-grn" onclick="FRUXA_NLE.togglePanel('attachPanel')">🔗 Attach</button>
+  <button class="btn" onclick="FRUXA_NLE.togglePanel('cropPanel')">✂️ Crop</button>
+  <button class="btn" onclick="FRUXA_NLE.togglePanel('speedPanel')">⚡ Speed</button>
+  <button id="txtEditBtn" class="btn btn-org" style="display:none" onclick="FRUXA_NLE.togglePanel('txtPanel')">💬 Text Edit</button>
+  <button class="btn btn-red" onclick="FRUXA_NLE.deselectAll()">✕ Deselect</button>
+</div>
+<div id="camPanel" class="ctx-panel">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:4px">
     <b style="color:#38bdf8">📷 2D Camera (A→Z):</b>
     <div style="display:flex;gap:4px">
-      <button id="camNodeA" class="btn btn-org" onclick="FRUXA_NLE.setCamNode('A')">Path A (Start)</button>
-      <button id="camNodeZ" class="btn" onclick="FRUXA_NLE.setCamNode('Z')">Path Z (End)</button>
+      <button id="camNodeA" class="btn btn-org" onclick="FRUXA_NLE.setCamNode('A')">Path A</button>
+      <button id="camNodeZ" class="btn" onclick="FRUXA_NLE.setCamNode('Z')">Path Z</button>
+      <button class="btn btn-red" onclick="FRUXA_NLE.deselectAll()">✕</button>
     </div>
   </div>
-  <div style="display:flex;align-items:center;gap:4px;margin-top:5px;flex-wrap:wrap;font-size:10px">
-    <button class="btn btn-grn" onclick="FRUXA_NLE.resizeSel(0.15)">🔍 Zoom In</button>
-    <button class="btn" onclick="FRUXA_NLE.resizeSel(-0.15)">🔎 Zoom Out</button>
-    <button class="btn" onclick="FRUXA_NLE.nudge(-45,0)">⬅️ Left</button>
-    <button class="btn" onclick="FRUXA_NLE.nudge(45,0)">➡️ Right</button>
+  <div style="display:flex;gap:4px;margin-top:5px;flex-wrap:wrap">
+    <button class="btn btn-grn" onclick="FRUXA_NLE.resizeSel(0.15)">🔍 +</button>
+    <button class="btn" onclick="FRUXA_NLE.resizeSel(-0.15)">🔎 -</button>
+    <button class="btn" onclick="FRUXA_NLE.nudge(-45,0)">⬅️</button>
+    <button class="btn" onclick="FRUXA_NLE.nudge(45,0)">➡️</button>
     <button class="btn" onclick="FRUXA_NLE.setProp('x',960);FRUXA_NLE.setProp('y',540);FRUXA_NLE.setProp('scale',1)">Reset</button>
+  </div>
+</div>
+<div id="animPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><b style="color:#c084fc">✨ Layer Animations (Selected Only)</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px">
+    <select onchange="FRUXA_NLE.setProp('animIn',this.value)" style="background:#0f172a;color:#fff;border:1px solid #38bdf8;border-radius:8px;padding:4px;font-size:10px">
+      <option value="none">In: None</option><option value="fade">In: Fade</option><option value="pop">In: Pop</option><option value="slideR">In: Slide Right</option><option value="slideL">In: Slide Left</option><option value="slideU">In: Slide Up</option>
+    </select>
+    <select onchange="FRUXA_NLE.setProp('animLoop',this.value)" style="background:#0f172a;color:#fff;border:1px solid #38bdf8;border-radius:8px;padding:4px;font-size:10px">
+      <option value="none">Loop: None</option><option value="pulse">Loop: Pulse</option><option value="float">Loop: Float</option><option value="shake">Loop: Shake</option>
+    </select>
+    <select onchange="FRUXA_NLE.setProp('animOut',this.value)" style="background:#0f172a;color:#fff;border:1px solid #38bdf8;border-radius:8px;padding:4px;font-size:10px">
+      <option value="none">Out: None</option><option value="fade">Out: Fade</option><option value="slideR">Out: Slide Right</option><option value="slideL">Out: Slide Left</option><option value="slideU">Out: Slide Up</option>
+    </select>
+  </div>
+</div>
+<div id="blendPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><b style="color:#38bdf8">🌓 Blending (Remove Black Screen)</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <div style="display:flex;gap:4px;flex-wrap:wrap">
+    <button class="btn" onclick="FRUXA_NLE.setProp('blend','source-over')">Normal</button>
+    <button class="btn btn-grn" onclick="FRUXA_NLE.setProp('blend','screen')">Screen (Black Off)</button>
+    <button class="btn btn-purp" onclick="FRUXA_NLE.setProp('blend','lighten')">Lighten</button>
+    <button class="btn btn-org" onclick="FRUXA_NLE.setProp('blend','multiply')">Multiply</button>
+    <button class="btn" onclick="FRUXA_NLE.setProp('blend','darken')">Darken</button>
+  </div>
+</div>
+<div id="fxPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:#fbbf24">🎨 Color & Glow Effects</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">
+    <label>Bright <input type="range" min="40" max="180" value="100" oninput="FRUXA_NLE.setProp('fxBright',this.value)" style="width:70px"></label>
+    <label>Contrast <input type="range" min="40" max="180" value="100" oninput="FRUXA_NLE.setProp('fxCont',this.value)" style="width:70px"></label>
+    <label>Color <input type="range" min="0" max="200" value="100" oninput="FRUXA_NLE.setProp('fxSat',this.value)" style="width:70px"></label>
+    <label>Glow/Blur <input type="range" min="0" max="15" value="0" oninput="FRUXA_NLE.setProp('fxBlur',this.value)" style="width:70px"></label>
+  </div>
+</div>
+<div id="attachPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:#34d399">🔗 Auto-Track Attach to Character</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <select id="attachTargetSel" onchange="FRUXA_NLE.setAttach(this.value)" style="width:100%;background:#0f172a;color:#fff;border:1px solid #34d399;border-radius:8px;padding:5px;font-size:11px"></select>
+</div>
+<div id="cropPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#38bdf8">✂️ Crop & Shape Mask</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <div style="display:flex;gap:5px;margin-top:4px">
+    <button class="btn" onclick="FRUXA_NLE.setProp('cropMask','none')">Full (None)</button>
+    <button class="btn btn-grn" onclick="FRUXA_NLE.setProp('cropMask','circle')">⭕ Circle / Dream</button>
+    <button class="btn btn-org" onclick="FRUXA_NLE.setProp('cropMask','box')">⬜ Box Crop</button>
+  </div>
+</div>
+<div id="speedPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#38bdf8">⚡ Clip Speed & Loop</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap">
+    <button class="btn" onclick="FRUXA_NLE.setProp('speed',0.5)">0.5x Slow</button>
+    <button class="btn btn-grn" onclick="FRUXA_NLE.setProp('speed',1)">1.0x Normal</button>
+    <button class="btn btn-org" onclick="FRUXA_NLE.setProp('speed',2)">2.0x Fast</button>
+    <button class="btn btn-purp" onclick="const t=FRUXA_NLE.tracks[FRUXA_NLE.selIdx];if(t){t.pingPong=!t.pingPong;FRUXA_NLE.requestDraw();}">🔁 Ping-Pong Loop</button>
+  </div>
+</div>
+<div id="txtPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:#fde047">💬 Cartoon Bubble Editor</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <div style="display:flex;gap:4px">
+    <input id="txtEditInp" placeholder="Dialogue likhein..." oninput="FRUXA_NLE.setProp('txtText',this.value)" style="flex:1;background:#0f172a;color:#fff;border:1px solid #fde047;border-radius:8px;padding:4px 8px;font-size:11px">
+    <input type="color" value="#fde047" onchange="FRUXA_NLE.setProp('txtBg',this.value)" title="Bubble Color">
+    <input type="color" value="#0f172a" onchange="FRUXA_NLE.setProp('txtColor',this.value)" title="Text Color">
   </div>
 </div>
 <div id="nleTracks" class="nle-wrap" onclick="FRUXA_NLE.scrubEvent(event)" ontouchstart="FRUXA_NLE.scrubEvent(event)" ontouchmove="FRUXA_NLE.scrubEvent(event)"></div>
@@ -142,16 +237,14 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
   <div id="tab_fla">
     <div id="flaStat" style="font-size:10px;color:#34d399;margin-bottom:4px">Ek sath kitni bhi .FLA ya .ZIP files add karein...</div>
     <div id="charLibList" style="margin-bottom:5px"></div>
-    <div style="display:flex;gap:6px">
-      <label class="btn btn-purp" style="flex:1;justify-content:center;padding:6px">📂 + Upload .FLA / .ZIP<input type="file" accept=".fla,.zip" multiple hidden onchange="FRUXA_FLA.importFiles(this)"></label>
-      <button class="btn btn-grn" style="flex:1;justify-content:center;padding:6px" onclick="FRUXA_RIG.openBuilder()">🧩 + Part Character</button>
-    </div>
+    <label class="btn btn-purp" style="width:100%;justify-content:center;padding:6px">📂 + Upload .FLA / .ZIP Characters<input type="file" accept=".fla,.zip" multiple hidden onchange="FRUXA_FLA.importFiles(this)"></label>
   </div>
   <div id="tab_img" style="display:none">
     <div id="imgLibList" style="margin-bottom:5px"></div>
-    <div style="display:flex;gap:6px">
-      <label class="btn btn-org" style="flex:1;justify-content:center;padding:6px">🖼️ + PNG / PSD / JPG<input type="file" accept=".png,.jpg,.jpeg,.webp,.psd" multiple hidden onchange="FRUXA_NLE.addImageMedia(this)"></label>
-      <label class="btn btn-grn" style="flex:1;justify-content:center;padding:6px">🌄 Set Background<input type="file" accept="image/*" hidden onchange="FRUXA_NLE.addBg(this)"></label>
+    <div style="display:flex;gap:5px;flex-wrap:wrap">
+      <label class="btn btn-org" style="flex:1;justify-content:center;padding:6px">🖼️ + PNG / PSD<input type="file" accept=".png,.jpg,.jpeg,.webp,.psd" multiple hidden onchange="FRUXA_NLE.addImageMedia(this)"></label>
+      <label class="btn btn-grn" style="flex:1;justify-content:center;padding:6px">🌄 Set BG<input type="file" accept="image/*" hidden onchange="FRUXA_NLE.addBg(this)"></label>
+      <button class="btn btn-purp" style="flex:1;justify-content:center;padding:6px" onclick="FRUXA_NLE.addTextBubble()">💬 + Text Bubble</button>
     </div>
   </div>
   <div id="tab_vid" style="display:none">
@@ -163,9 +256,13 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
     <div id="audioLibList" style="margin-bottom:5px"></div>
     <label class="btn btn-purp" style="width:100%;justify-content:center;padding:6px">🎵 + Voice / Music (.MP3 / .WAV / .ZIP)<input type="file" accept=".mp3,.wav,.ogg,.m4a,.zip" multiple hidden onchange="FRUXA_2D_AUDIO.loadFiles(this)"></label>
   </div>
-  <div style="display:flex;justify-content:center;margin-top:8px">
-    <button onclick="FRUXA_NLE.addCameraShot()" title="Add 2D Camera Path A->Z" style="width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#1e1b4b,#172554);border:2px solid #38bdf8;box-shadow:0 0 18px rgba(56,189,248,.65),inset 0 0 10px rgba(168,85,247,.5);color:#fff;display:grid;place-items:center;cursor:pointer">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+  <div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:8px">
+    <button onclick="FRUXA_NLE.addCameraShot()" title="Add 2D Camera Path A->Z" style="width:50px;height:50px;border-radius:16px;background:linear-gradient(135deg,#1e1b4b,#172554);border:2px solid #38bdf8;box-shadow:0 0 18px rgba(56,189,248,.65);color:#fff;display:grid;place-items:center;cursor:pointer">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    </button>
+    <button onclick="FRUXA_STORE.openStore()" style="width:100%;max-width:240px;border-radius:14px;padding:7px 12px;background:linear-gradient(135deg,#3b0764,#1e1b4b);border:1.5px solid #fde047;box-shadow:0 0 16px rgba(250,204,21,.35);color:#fde047;cursor:pointer;display:flex;flex-direction:column;align-items:center">
+      <span style="font-size:12px;font-weight:800">🛒 Store</span>
+      <span style="font-size:9.5px;color:#e0f2fe;font-weight:600">Premium Assets</span>
     </button>
   </div>
 </div>
@@ -187,13 +284,14 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
     <span>Fla file</span>
   </div>
 </div>
-<script src="/config.js"></script><script src="/auth.js"></script><script src="/audio-lipsync.js"></script><script src="/fla-importer.js"></script><script src="/char-rig.js"></script><script src="/nle-timeline.js"></script><script src="/export-8k.js"></script>
+<script src="/config.js"></script><script src="/auth.js"></script><script src="/audio-lipsync.js"></script><script src="/fla-importer.js"></script><script src="/char-rig.js"></script><script src="/store-market.js"></script><script src="/nle-timeline.js"></script><script src="/export-8k.js"></script>
 <script>
 function switchTab(t){
   ["fla","img","vid","aud"].forEach(k=>{
     document.getElementById("tab_"+k).style.display=(k===t)?"block":"none";
     document.getElementById("nb_"+k).classList.toggle("act",k===t);
   });
+  if(t==="aud" && window.FRUXA_2D_AUDIO) FRUXA_2D_AUDIO.renderList();
 }
 FRUXA_2D_AUTH.init();
 FRUXA_NLE.renderTracks();
