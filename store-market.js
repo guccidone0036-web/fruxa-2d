@@ -1,6 +1,8 @@
 window.FRUXA_STORE = {
   unlocked: new Set(JSON.parse(localStorage.getItem("fruxa_unlocked") || "[]")),
   thumbCache: {},
+  thumbQueue: [],
+  thumbBusy: false,
   activeItem: null,
   saveUnlock: function (id) {
     this.unlocked.add(id);
@@ -18,13 +20,14 @@ window.FRUXA_STORE = {
         <button class="btn btn-red" onclick="FRUXA_STORE.closeStore()">← Back to Studio</button>
       </div>
       <div id="storeStatusBar" style="font-size:10.5px;color:#38bdf8;text-align:center;padding:6px;background:#060919;border-bottom:1px solid #1e293b;flex-shrink:0">
-        Tap <b>+ Add to Layer</b> to add directly • Tap <b>▶</b> to preview
+        Tap <b>+ Add to Layer</b> to import full video • Tap <b>▶</b> to preview
       </div>
       <div id="storeBody" style="flex:1;overflow-y:auto;padding:10px;-webkit-overflow-scrolling:touch"></div>`;
     document.body.appendChild(m);
     return m;
   },
   closeStore: function () {
+    this.thumbQueue = [];
     document.querySelectorAll("#storeBody video").forEach(v => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {} });
     const m = document.getElementById("storeModal");
     if (m) m.style.display = "none";
@@ -34,25 +37,34 @@ window.FRUXA_STORE = {
     m.style.display = "flex";
     this.renderStore();
   },
-  captureThumb: function (url, imgEl) {
-    if (this.thumbCache[url]) { imgEl.src = this.thumbCache[url]; return; }
+  runThumbQueue: function () {
+    if (this.thumbBusy || !this.thumbQueue.length) return;
+    const { url, imgEl } = this.thumbQueue.shift();
+    if (this.thumbCache[url]) { imgEl.src = this.thumbCache[url]; this.runThumbQueue(); return; }
+    this.thumbBusy = true;
     const v = document.createElement("video");
-    v.crossOrigin = "anonymous";
     v.muted = true;
     v.playsInline = true;
     v.preload = "auto";
-    v.src = url + "#t=0.6";
-    v.onseeked = () => {
+    v.src = url + "#t=0.5";
+    const finish = () => {
       try {
-        const c = document.createElement("canvas");
-        c.width = 180; c.height = 180;
-        c.getContext("2d").drawImage(v, 0, 0, 180, 180);
-        const data = c.toDataURL("image/jpeg", 0.8);
-        this.thumbCache[url] = data;
-        imgEl.src = data;
+        if (v.videoWidth > 0) {
+          const c = document.createElement("canvas");
+          c.width = 180; c.height = 180;
+          c.getContext("2d").drawImage(v, 0, 0, 180, 180);
+          const data = c.toDataURL("image/jpeg", 0.8);
+          this.thumbCache[url] = data;
+          imgEl.src = data;
+        }
       } catch (e) {}
       v.removeAttribute("src"); v.load();
+      this.thumbBusy = false;
+      this.runThumbQueue();
     };
+    v.onseeked = finish;
+    v.onerror = finish;
+    setTimeout(() => { if (this.thumbBusy) finish(); }, 3500);
   },
   previewCard: function (e, btn, url) {
     e.stopPropagation();
@@ -79,6 +91,8 @@ window.FRUXA_STORE = {
     const body = document.getElementById("storeBody");
     const cfg = window.FRUXA_STORE_DATA;
     if (!body || !cfg || !cfg.groups) return;
+    this.thumbQueue = [];
+    this.thumbBusy = false;
     body.innerHTML = cfg.groups.map((grp, gi) => `
       <div style="background:linear-gradient(180deg,#0f172a,#1e1b4b);border:1.5px solid ${grp.badge};border-radius:14px;padding:8px;margin-bottom:12px;max-width:520px;margin-left:auto;margin-right:auto">
         <div style="text-align:center;margin-bottom:7px">
@@ -105,65 +119,43 @@ window.FRUXA_STORE = {
         </div>
       </div>`).join("");
 
-    const obs = new IntersectionObserver((entries) => {
-      entries.forEach(en => {
-        if (en.isIntersecting) {
-          const im = en.target;
-          if (!im.src && im.dataset.vurl) this.captureThumb(im.dataset.vurl, im);
-          obs.unobserve(im);
-        }
-      });
-    }, { root: body, threshold: 0.05 });
-    body.querySelectorAll("img[data-vurl]").forEach(im => obs.observe(im));
+    body.querySelectorAll("img[data-vurl]").forEach(im => {
+      this.thumbQueue.push({ url: im.dataset.vurl, imgEl: im });
+    });
+    this.runThumbQueue();
   },
-  addStoreVideoToStage: function (title, url) {
+  addStoreVideoToStage: async function (fileName, url) {
     const st = document.getElementById("storeStatusBar");
-    if (st) st.innerHTML = `<b style="color:#34d399">⏳ Adding "${title}" to Layer...</b>`;
-    const v = document.createElement("video");
-    v.crossOrigin = "anonymous";
-    v.muted = true;
-    v.loop = true;
-    v.playsInline = true;
-    v.preload = "auto";
-    v.src = url;
-    v.onloadeddata = () => {
-      v.currentTime = 0.05;
+    if (st) st.innerHTML = `<b style="color:#34d399">⏳ Downloading "${fileName}" to Layer...</b>`;
+    try {
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error("fetch failed");
+      const blob = await resp.blob();
+      const realFile = new File([blob], fileName, { type: "video/mp4" });
       this.closeStore();
-      if (window.FRUXA_NLE) {
-        FRUXA_NLE.vidLib.push({ name: title, vid: v, el: v, dur: v.duration || 5 });
-        const idx = FRUXA_NLE.vidLib.length - 1;
-        if (FRUXA_NLE.renderVidLib) FRUXA_NLE.renderVidLib();
-        FRUXA_NLE.addClip("vid", title, idx);
-        const lastTr = FRUXA_NLE.tracks[FRUXA_NLE.tracks.length - 1];
-        if (lastTr) {
-          lastTr.label = title;
-          lastTr.name = title;
-          lastTr.vid = v;
-          lastTr.chroma = true;
+      if (window.FRUXA_NLE && FRUXA_NLE.addVideoMedia) {
+        await FRUXA_NLE.addVideoMedia({ files: [realFile] });
+        if (FRUXA_NLE.vidLib && FRUXA_NLE.vidLib.length) {
+          FRUXA_NLE.addClip("vid", fileName, FRUXA_NLE.vidLib.length - 1);
         }
-        FRUXA_NLE.renderTracks();
-        FRUXA_NLE.seek(FRUXA_NLE.curSec, false);
-        FRUXA_NLE.requestDraw();
       }
-    };
-    v.onerror = () => {
-      if (st) st.innerHTML = `<b style="color:#fb7185">❌ Video load failed. Check internet & try again!</b>`;
-    };
+    } catch (e) {
+      if (st) st.innerHTML = `<b style="color:#fb7185">❌ Download failed. Check internet & tap again!</b>`;
+    }
   },
   handleItem: function (gi, ii) {
     const cfg = window.FRUXA_STORE_DATA;
     const grp = cfg.groups[gi];
     const it = grp.items[ii];
     const url = `${cfg.baseUrl}${it.file}`;
-    const title = `${grp.name.split(" ")[0]} - ${it.label}`;
     const isFree = it.price === 0 || this.unlocked.has(it.id);
 
     if (isFree) {
-      this.addStoreVideoToStage(title, url);
+      this.addStoreVideoToStage(it.file, url);
       return;
     }
 
-    this.activeItem = { it, grp, url, title };
+    this.activeItem = { it, grp, url };
     const upiLink = `upi://pay?pa=${encodeURIComponent(cfg.upiId)}&pn=${encodeURIComponent(cfg.payeeName)}&am=${it.price}&cu=INR&tn=${encodeURIComponent(it.id)}`;
     const qrHost = "api." + "qrserver.com";
     document.getElementById("payTitle").textContent = `${grp.name.split(" ")[0]} (${it.label}) • ₹${it.price}`;
@@ -178,9 +170,9 @@ window.FRUXA_STORE = {
     const utr = (document.getElementById("payUtrInp").value || "").trim();
     if (utr.length < 8) return alert("Kripya sahi 12-digit UTR / Transaction ID dalein!");
     if (!this.activeItem) return;
-    const { it, url, title } = this.activeItem;
+    const { it, url } = this.activeItem;
     this.saveUnlock(it.id);
     document.getElementById("payModal").style.display = "none";
-    this.addStoreVideoToStage(title, url);
+    this.addStoreVideoToStage(it.file, url);
   }
 };
