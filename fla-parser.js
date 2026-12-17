@@ -94,6 +94,7 @@ window.FRUXA_FLA_PARSER = {
     if (sc) {
       const col = sc.getAttribute("color") || "#000000";
       const al = sc.getAttribute("alpha");
+      if (al !== null && +al <= 0.02) return "rgba(0,0,0,0)";
       if (al !== null && +al < 1) {
         const r = parseInt(col.slice(1, 3), 16) || 0;
         const g = parseInt(col.slice(3, 5), 16) || 0;
@@ -103,7 +104,7 @@ window.FRUXA_FLA_PARSER = {
       return col;
     }
     const ge = fs.querySelector("GradientEntry");
-    return ge ? (ge.getAttribute("color") || "#fbbf24") : "#fbbf24";
+    return ge ? (ge.getAttribute("color") || "#000000") : "#000000";
   },
   compileShapeEl: function (shapeEl, fills, strokes, parentMat, ops) {
     const fillSegs = {};
@@ -157,7 +158,7 @@ window.FRUXA_FLA_PARSER = {
       flushSeg();
     });
 
-    const keyPt = (p) => `${Math.round(p.x * 2)},${Math.round(p.y * 2)}`;
+    const keyPt = (p) => `${Math.round(p.x * 10)},${Math.round(p.y * 10)}`;
     Object.keys(fillSegs).forEach(fId => {
       const segs = fillSegs[fId];
       const used = new Uint8Array(segs.length);
@@ -199,6 +200,8 @@ window.FRUXA_FLA_PARSER = {
       } else if (tag === "DOMSymbolInstance" || tag === "DOMBitmapInstance") {
         const ref = ch.getAttribute("libraryItemName") || "";
         if (!ref) return;
+        const colEl = ch.querySelector(":scope > color > Color");
+        if (colEl && colEl.getAttribute("alphaMultiplier") !== null && +colEl.getAttribute("alphaMultiplier") <= 0.02) return;
         const iMat = this.mulMat(curMat, this.readElMat(ch));
         insts.push({
           isBmp: tag === "DOMBitmapInstance",
