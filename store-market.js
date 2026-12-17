@@ -137,31 +137,10 @@ window.FRUXA_STORE = {
       v.currentTime = 0.05;
       this.closeStore();
       if (window.FRUXA_NLE) {
-        const dur = Math.max(3, Math.min(120, v.duration || 6));
-        const start = FRUXA_NLE.curSec || 0;
-        if (start + dur > FRUXA_NLE.totalSec) FRUXA_NLE.totalSec = Math.ceil(start + dur + 2);
-        FRUXA_NLE.vidLib.push({ name: fileName, el: v, vid: v, dur });
-        if (FRUXA_NLE.renderVidLib) FRUXA_NLE.renderVidLib();
-        FRUXA_NLE.tracks.push({
-          id: "tr_" + Date.now(),
-          type: "vid",
-          label: fileName,
-          name: fileName,
-          vid: v,
-          el: v,
-          start: start,
-          dur: dur,
-          x: 960,
-          y: 540,
-          scale: 0.85,
-          flip: false,
-          chroma: false,
-          keys: [{ t: start, x: 960, y: 540, scale: 0.85 }]
-        });
-        FRUXA_NLE.renderTracks();
-        FRUXA_NLE.selectLayer(FRUXA_NLE.tracks.length - 1);
-        FRUXA_NLE.seek(start, false);
-        FRUXA_NLE.requestDraw();
+        const dur = Math.max(2, +(v.duration || 5).toFixed(1));
+        FRUXA_NLE.videosLib.push({ name: fileName, vid: v, dur });
+        FRUXA_NLE.renderMediaLists();
+        FRUXA_NLE.addClip("vid", fileName, FRUXA_NLE.videosLib.length - 1);
       }
     };
     v.onerror = () => {
