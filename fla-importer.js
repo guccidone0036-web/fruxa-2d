@@ -41,7 +41,6 @@ window.FRUXA_FLA = {
         if (op.stroke) { ctx.strokeStyle = op.stroke.color; ctx.lineWidth = op.stroke.w; ctx.stroke(op.path); drew = true; }
         ctx.restore();
       }
-
       for (let i = 0; i < node.insts.length; i++) {
         const ins = node.insts[i];
         let mat = ins.m;
@@ -66,29 +65,10 @@ window.FRUXA_FLA = {
     if (activeMask) ctx.restore();
     return drew;
   },
-  computeAutoBox: function (mainTl, symbolsMap, bitmapsMap, fallbackKey) {
-    const c = document.createElement("canvas");
-    c.width = 900; c.height = 900;
-    const cx = c.getContext("2d", { willReadFrequently: true });
-    cx.translate(450, 450); cx.scale(0.35, 0.35);
-    let drew = mainTl && mainTl.layers.length ? this.renderTimelineAt(mainTl, 0, symbolsMap, bitmapsMap, cx, 0) : false;
-    if (!drew && fallbackKey) this.renderTimelineAt(symbolsMap[fallbackKey], 0, symbolsMap, bitmapsMap, cx, 0);
-    const d = cx.getImageData(0, 0, 900, 900).data;
-    let minX = 900, minY = 900, maxX = 0, maxY = 0, found = false;
-    for (let y = 0; y < 900; y += 3) {
-      for (let x = 0; x < 900; x += 3) {
-        if (d[(y * 900 + x) * 4 + 3] > 15) {
-          if (x < minX) minX = x; if (x > maxX) maxX = x;
-          if (y < minY) minY = y; if (y > maxY) maxY = y;
-          found = true;
-        }
-      }
-    }
-    if (!found) return { ox: 0, oy: 0, sc: 0.45 };
-    const cxWorld = ((minX + maxX) / 2 - 450) / 0.35;
-    const cyWorld = ((minY + maxY) / 2 - 450) / 0.35;
-    const span = Math.max(80, (maxX - minX) / 0.35, (maxY - minY) / 0.35);
-    return { ox: -cxWorld, oy: -cyWorld, sc: 560 / span };
+  computeAutoBox: function (mainTl) {
+    const sw = (mainTl && mainTl.stageW) ? mainTl.stageW : 1920;
+    const sh = (mainTl && mainTl.stageH) ? mainTl.stageH : 1080;
+    return { ox: -(sw / 2), oy: -(sh / 2), sc: 650 / Math.max(sw, sh) };
   },
   setLoaderUi: function (pct, txt, showPreview) {
     const tab = document.getElementById("flaStudioTab");
@@ -155,7 +135,7 @@ window.FRUXA_FLA = {
         let animLen = mainTl ? mainTl.maxF : 1;
         Object.values(symbolsMap).forEach(s => { if (s.maxF > animLen) animLen = s.maxF; });
 
-        const box = this.computeAutoBox(mainTl, symbolsMap, bitmapsMap, fallbackKey);
+        const box = this.computeAutoBox(mainTl);
         const thumbCvs = document.createElement("canvas"); thumbCvs.width = 140; thumbCvs.height = 140;
         const tcx = thumbCvs.getContext("2d"); tcx.translate(70, 70); tcx.scale(0.2 * box.sc, 0.2 * box.sc); tcx.translate(box.ox, box.oy);
         if (!(mainTl && this.renderTimelineAt(mainTl, 0, symbolsMap, bitmapsMap, tcx, 0)) && fallbackKey) {
