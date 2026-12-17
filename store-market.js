@@ -40,14 +40,14 @@ window.FRUXA_STORE = {
     v.crossOrigin = "anonymous";
     v.muted = true;
     v.playsInline = true;
-    v.preload = "metadata";
-    v.src = url + "#t=0.2";
-    v.onloadeddata = () => {
+    v.preload = "auto";
+    v.src = url + "#t=0.6";
+    v.onseeked = () => {
       try {
         const c = document.createElement("canvas");
         c.width = 180; c.height = 180;
         c.getContext("2d").drawImage(v, 0, 0, 180, 180);
-        const data = c.toDataURL("image/jpeg", 0.78);
+        const data = c.toDataURL("image/jpeg", 0.8);
         this.thumbCache[url] = data;
         imgEl.src = data;
       } catch (e) {}
@@ -118,7 +118,7 @@ window.FRUXA_STORE = {
   },
   addStoreVideoToStage: function (title, url) {
     const st = document.getElementById("storeStatusBar");
-    if (st) st.innerHTML = `<b style="color:#34d399">⏳ Loading "${title}" to Layer...</b>`;
+    if (st) st.innerHTML = `<b style="color:#34d399">⏳ Adding "${title}" to Layer...</b>`;
     const v = document.createElement("video");
     v.crossOrigin = "anonymous";
     v.muted = true;
@@ -129,13 +129,31 @@ window.FRUXA_STORE = {
     v.onloadeddata = () => {
       this.closeStore();
       if (window.FRUXA_NLE) {
-        FRUXA_NLE.vidLib.push({ name: title, url, vidEl: v, dur: v.duration || 5 });
-        FRUXA_NLE.renderVidLib();
-        FRUXA_NLE.addClip("vid", title, FRUXA_NLE.vidLib.length - 1);
+        const dur = Math.max(3, Math.min(60, v.duration || 5));
+        const start = FRUXA_NLE.curSec || 0;
+        if (start + dur > FRUXA_NLE.totalSec) FRUXA_NLE.totalSec = Math.ceil(start + dur + 2);
+        FRUXA_NLE.tracks.push({
+          id: "tr_" + Date.now(),
+          type: "vid",
+          name: title,
+          vid: v,
+          start: start,
+          dur: dur,
+          x: 960,
+          y: 540,
+          scale: 0.85,
+          flip: false,
+          chroma: true,
+          keys: [{ t: start, x: 960, y: 540, scale: 0.85 }]
+        });
+        FRUXA_NLE.renderTracks();
+        FRUXA_NLE.selectLayer(FRUXA_NLE.tracks.length - 1);
+        FRUXA_NLE.seek(start, false);
+        FRUXA_NLE.requestDraw();
       }
     };
     v.onerror = () => {
-      if (st) st.innerHTML = `<b style="color:#fb7185">❌ Network error loading video. Try again!</b>`;
+      if (st) st.innerHTML = `<b style="color:#fb7185">❌ Video load failed. Check internet & try again!</b>`;
     };
   },
   handleItem: function (gi, ii) {
@@ -172,3 +190,4 @@ window.FRUXA_STORE = {
     this.addStoreVideoToStage(title, url);
   }
 };
+    
