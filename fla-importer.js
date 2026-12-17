@@ -36,9 +36,12 @@ window.FRUXA_FLA = {
           ctx.beginPath();
           for (let i = 0; i < node.ops.length; i++) {
             const op = node.ops[i];
-            if (op.path && ctx.addPath) ctx.addPath(op.path);
+            if (op.path && ctx.addPath) {
+              const dm = op.m ? new DOMMatrix(op.m) : null;
+              ctx.addPath(op.path, dm);
+            }
           }
-          ctx.clip();
+          ctx.clip("evenodd");
           activeMask = true;
         } catch (e) {}
         continue;
