@@ -1,0 +1,268 @@
+window.FRUXA_FLA_PARSER = {
+  readZipFast: async function (file) {
+    const buf = await file.arrayBuffer();
+    const u8 = new Uint8Array(buf);
+    const dv = new DataView(buf);
+    let eocd = -1;
+    for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65558); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) return null;
+    const total = dv.getUint16(eocd + 10, true);
+    let ptr = dv.getUint32(eocd + 16, true);
+    const dec = new TextDecoder("utf-8");
+    const out = {};
+
+    for (let k = 0; k < total && ptr < eocd; k++) {
+      if (dv.getUint32(ptr, true) !== 0x02014b50) break;
+      const method = dv.getUint16(ptr + 10, true);
+      const compSz = dv.getUint32(ptr + 20, true);
+      const nameLen = dv.getUint16(ptr + 28, true);
+      const extraLen = dv.getUint16(ptr + 30, true);
+      const commLen = dv.getUint16(ptr + 32, true);
+      const locOff = dv.getUint32(ptr + 42, true);
+      const name = dec.decode(u8.subarray(ptr + 46, ptr + 46 + nameLen));
+      ptr += 46 + nameLen + extraLen + commLen;
+
+      if (name.endsWith("/") || /Duplicate Items|Tween|^bin\//i.test(name)) continue;
+      if (!/(DOMDocument\.xml$|LIBRARY\/.*\.xml$|\.(png|jpg|jpeg|webp)$)/i.test(name)) continue;
+
+      const lNameLen = dv.getUint16(locOff + 26, true);
+      const lExtraLen = dv.getUint16(locOff + 28, true);
+      const dataStart = locOff + 30 + lNameLen + lExtraLen;
+      const compSlice = u8.subarray(dataStart, dataStart + compSz);
+
+      let rawBytes = compSlice;
+      if (method === 8 && window.DecompressionStream) {
+        const ds = new DecompressionStream("deflate-raw");
+        const w = ds.writable.getWriter();
+        w.write(compSlice); w.close();
+        rawBytes = new Uint8Array(await new Response(ds.readable).arrayBuffer());
+      }
+      out[name] = /\.xml$/i.test(name) ? dec.decode(rawBytes) : rawBytes;
+    }
+    return out;
+  },
+  parseTwip: function (tok) {
+    if (!tok) return 0;
+    if (tok.startsWith("#")) {
+      const parts = tok.slice(1).split(".");
+      const hi = (parseInt(parts[0], 16) << 8) >> 8;
+      const lo = parts[1] ? parseInt(parts[1], 16) / 256 : 0;
+      return (hi + lo) / 20;
+    }
+    return parseFloat(tok) / 20;
+  },
+  mulMat: function (m1, m2) {
+    if (!m1) return m2;
+    if (!m2) return m1;
+    return new Array(
+      m1[0] * m2[0] + m1[2] * m2[1],
+      m1[1] * m2[0] + m1[3] * m2[1],
+      m1[0] * m2[2] + m1[2] * m2[3],
+      m1[1] * m2[2] + m1[3] * m2[3],
+      m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+      m1[1] * m2[4] + m1[3] * m2[5] + m1[5]
+    );
+  },
+  lerpMat: function (m1, m2, t) {
+    const a = m1 || new Array(1, 0, 0, 1, 0, 0);
+    const b = m2 || new Array(1, 0, 0, 1, 0, 0);
+    return new Array(
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + (b[1] - a[1]) * t,
+      a[2] + (b[2] - a[2]) * t,
+      a[3] + (b[3] - a[3]) * t,
+      a[4] + (b[4] - a[4]) * t,
+      a[5] + (b[5] - a[5]) * t
+    );
+  },
+  readElMat: function (el) {
+    const m = el.querySelector(":scope > matrix > Matrix, :scope > Matrix");
+    if (!m) return null;
+    return new Array(
+      +(m.getAttribute("a") || 1),
+      +(m.getAttribute("b") || 0),
+      +(m.getAttribute("c") || 0),
+      +(m.getAttribute("d") || 1),
+      +(m.getAttribute("tx") || 0),
+      +(m.getAttribute("ty") || 0)
+    );
+  },
+  parseFillDef: function (fs) {
+    const sc = fs.querySelector("SolidColor");
+    if (sc) {
+      const col = sc.getAttribute("color") || "#000000";
+      const al = sc.getAttribute("alpha");
+      if (al !== null && +al < 1) {
+        const r = parseInt(col.slice(1, 3), 16) || 0;
+        const g = parseInt(col.slice(3, 5), 16) || 0;
+        const b = parseInt(col.slice(5, 7), 16) || 0;
+        return `rgba(${r},${g},${b},${+al})`;
+      }
+      return col;
+    }
+    const ge = fs.querySelector("GradientEntry");
+    return ge ? (ge.getAttribute("color") || "#fbbf24") : "#fbbf24";
+  },
+  compileShapeEl: function (shapeEl, fills, strokes, parentMat, ops) {
+    const fillSegs = {};
+    const strokePaths = [];
+    shapeEl.querySelectorAll("Edge").forEach(ed => {
+      const raw = ed.getAttribute("edges") || "";
+      let f0 = ed.getAttribute("fillStyle0");
+      let f1 = ed.getAttribute("fillStyle1");
+      let st = ed.getAttribute("strokeStyle");
+      const tokens = raw.match(/[!|/[\]()SsCc]|#[0-9A-Fa-f.]+|[+-]?\d*\.?\d+/g);
+      if (!tokens || tokens.length < 3) return;
+      let i = 0, cx = 0, cy = 0, segPts = [];
+      const flushSeg = () => {
+        if (segPts.length < 2) { segPts = []; return; }
+        if (f1 && fills[f1]) (fillSegs[f1] = fillSegs[f1] || []).push(segPts.slice());
+        if (f0 && fills[f0]) (fillSegs[f0] = fillSegs[f0] || []).push(segPts.slice().reverse());
+        if (st && strokes[st]) {
+          const sp = new Path2D();
+          sp.moveTo(segPts[0].x, segPts[0].y);
+          for (let k = 1; k < segPts.length; k++) {
+            const pt = segPts[k];
+            if (pt.q) sp.quadraticCurveTo(pt.qx, pt.qy, pt.x, pt.y);
+            else sp.lineTo(pt.x, pt.y);
+          }
+          strokePaths.push({ path: sp, stroke: strokes[st], m: parentMat });
+        }
+        segPts = [];
+      };
+      while (i < tokens.length) {
+        const tk = tokens[i];
+        if (tk === "!" && i + 2 < tokens.length) {
+          flushSeg(); cx = this.parseTwip(tokens[i + 1]); cy = this.parseTwip(tokens[i + 2]);
+          segPts.push({ x: cx, y: cy }); i += 3;
+        } else if ((tk === "|" || tk === "/") && i + 2 < tokens.length) {
+          cx = this.parseTwip(tokens[i + 1]); cy = this.parseTwip(tokens[i + 2]);
+          segPts.push({ x: cx, y: cy }); i += 3;
+        } else if ((tk === "[" || tk === "(") && i + 4 < tokens.length) {
+          const qx = this.parseTwip(tokens[i + 1]), qy = this.parseTwip(tokens[i + 2]);
+          cx = this.parseTwip(tokens[i + 3]); cy = this.parseTwip(tokens[i + 4]);
+          segPts.push({ x: cx, y: cy, q: true, qx, qy }); i += 5;
+        } else if (tk === "S" && i + 1 < tokens.length) {
+          flushSeg();
+          const mask = parseInt(tokens[i + 1], 10) || 0;
+          if (!(mask & 1)) f0 = null;
+          if (!(mask & 2)) f1 = null;
+          if (!(mask & 4)) st = null;
+          segPts.push({ x: cx, y: cy });
+          i += 2;
+        } else i++;
+      }
+      flushSeg();
+    });
+
+    const keyPt = (p) => `${Math.round(p.x * 2)},${Math.round(p.y * 2)}`;
+    Object.keys(fillSegs).forEach(fId => {
+      const segs = fillSegs[fId];
+      const used = new Uint8Array(segs.length);
+      const path = new Path2D();
+      for (let s = 0; s < segs.length; s++) {
+        if (used[s]) continue;
+        used[s] = 1;
+        let chain = segs[s].slice(), moved = true;
+        while (moved) {
+          moved = false;
+          const tailKey = keyPt(chain[chain.length - 1]);
+          for (let j = 0; j < segs.length; j++) {
+            if (used[j]) continue;
+            if (keyPt(segs[j][0]) === tailKey) { used[j] = 1; chain.push(...segs[j].slice(1)); moved = true; break; }
+          }
+        }
+        path.moveTo(chain[0].x, chain[0].y);
+        for (let k = 1; k < chain.length; k++) {
+          const pt = chain[k];
+          if (pt.q) path.quadraticCurveTo(pt.qx, pt.qy, pt.x, pt.y);
+          else path.lineTo(pt.x, pt.y);
+        }
+        path.closePath();
+      }
+      ops.push({ path, fill: fills[fId], stroke: null, m: parentMat });
+    });
+    strokePaths.forEach(sp => ops.push({ path: sp.path, fill: null, stroke: sp.stroke, m: sp.m }));
+  },
+  walkElements: function (containerEl, fills, strokes, curMat, ops, insts) {
+    if (!containerEl) return;
+    Array.from(containerEl.children).forEach(ch => {
+      const tag = ch.tagName;
+      if (tag === "DOMGroup") {
+        const members = ch.querySelector(":scope > members") || ch;
+        this.walkElements(members, fills, strokes, curMat, ops, insts);
+      } else if (tag === "DOMShape") {
+        const sMat = this.mulMat(curMat, this.readElMat(ch));
+        this.compileShapeEl(ch, fills, strokes, sMat, ops);
+      } else if (tag === "DOMSymbolInstance" || tag === "DOMBitmapInstance") {
+        const ref = ch.getAttribute("libraryItemName") || "";
+        if (!ref) return;
+        const iMat = this.mulMat(curMat, this.readElMat(ch));
+        insts.push({
+          isBmp: tag === "DOMBitmapInstance",
+          ref,
+          m: iMat,
+          firstF: +(ch.getAttribute("firstFrame") || 0),
+          loop: ch.getAttribute("loop") || "loop"
+        });
+      }
+    });
+  },
+  parseTimelineXml: function (xmlStr) {
+    const doc = new DOMParser().parseFromString(xmlStr, "text/xml");
+    const docEl = doc.querySelector("DOMDocument");
+    const stageW = docEl ? +(docEl.getAttribute("width") || 1280) : 1280;
+    const stageH = docEl ? +(docEl.getAttribute("height") || 720) : 720;
+
+    const fills = {};
+    doc.querySelectorAll("FillStyle").forEach(fs => {
+      fills[fs.getAttribute("index")] = this.parseFillDef(fs);
+    });
+    const strokes = {};
+    doc.querySelectorAll("StrokeStyle").forEach(ss => {
+      const sc = ss.querySelector("SolidColor");
+      strokes[ss.getAttribute("index")] = {
+        color: sc ? (sc.getAttribute("color") || "#0f172a") : "#0f172a",
+        w: Math.max(1, +(ss.getAttribute("weight") || 1.5))
+      };
+    });
+
+    const layers = [];
+    let maxF = 1;
+    const rawLayers = Array.from(doc.querySelectorAll("DOMTimeline > layers > DOMLayer")).filter(l => {
+      const lt = (l.getAttribute("layerType") || "").toLowerCase();
+      return lt !== "guide" && lt !== "motionguide" && lt !== "folder";
+    });
+
+    for (let li = rawLayers.length - 1; li >= 0; li--) {
+      const layerEl = rawLayers[li];
+      const isMask = (layerEl.getAttribute("layerType") || "").toLowerCase() === "mask";
+      const hasParent = layerEl.hasAttribute("parentLayerIndex");
+      const frames = Array.from(layerEl.querySelectorAll(":scope > frames > DOMFrame"));
+      const fList = [];
+
+    frames.forEach((fr, fi) => {
+        const s = +(fr.getAttribute("index") || 0);
+        const d = +(fr.getAttribute("duration") || 1);
+        if (s + d > maxF) maxF = s + d;
+        const tween = (fr.getAttribute("tweenType") || "").toLowerCase() === "motion";
+        const ops = new Array();
+        const insts = new Array();
+        this.walkElements(fr.querySelector(":scope > elements"), fills, strokes, null, ops, insts);
+
+        let nextInsts = null;
+        if (tween && frames[fi + 1]) {
+          const nOps = new Array();
+          const nInsts = new Array();
+          this.walkElements(frames[fi + 1].querySelector(":scope > elements"), fills, strokes, null, nOps, nInsts);
+          nextInsts = nInsts;
+        }
+        fList.push({ s, d, tween, node: { ops, insts, nextInsts } });
+      });
+      if (fList.length) layers.push({ isMask, hasParent, frames: fList });
+    }
+    return { layers, maxF, stageW, stageH };
+  }
+};
