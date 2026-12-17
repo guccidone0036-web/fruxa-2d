@@ -13,7 +13,7 @@ window.FRUXA_FLA = {
     return parsed;
   },
   renderTimelineAt: function (tlObj, localF, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth) {
-    if (!tlObj || depth > 7) return false;
+    if (!tlObj || depth > 12) return false;
     const fIdx = localF % Math.max(1, tlObj.maxF);
     let drew = false;
     let activeMask = false;
