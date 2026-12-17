@@ -127,28 +127,22 @@ window.FRUXA_STORE = {
     v.preload = "auto";
     v.src = url;
     v.onloadeddata = () => {
+      v.currentTime = 0.05;
       this.closeStore();
       if (window.FRUXA_NLE) {
-        const dur = Math.max(3, Math.min(60, v.duration || 5));
-        const start = FRUXA_NLE.curSec || 0;
-        if (start + dur > FRUXA_NLE.totalSec) FRUXA_NLE.totalSec = Math.ceil(start + dur + 2);
-        FRUXA_NLE.tracks.push({
-          id: "tr_" + Date.now(),
-          type: "vid",
-          name: title,
-          vid: v,
-          start: start,
-          dur: dur,
-          x: 960,
-          y: 540,
-          scale: 0.85,
-          flip: false,
-          chroma: true,
-          keys: [{ t: start, x: 960, y: 540, scale: 0.85 }]
-        });
+        FRUXA_NLE.vidLib.push({ name: title, vid: v, el: v, dur: v.duration || 5 });
+        const idx = FRUXA_NLE.vidLib.length - 1;
+        if (FRUXA_NLE.renderVidLib) FRUXA_NLE.renderVidLib();
+        FRUXA_NLE.addClip("vid", title, idx);
+        const lastTr = FRUXA_NLE.tracks[FRUXA_NLE.tracks.length - 1];
+        if (lastTr) {
+          lastTr.label = title;
+          lastTr.name = title;
+          lastTr.vid = v;
+          lastTr.chroma = true;
+        }
         FRUXA_NLE.renderTracks();
-        FRUXA_NLE.selectLayer(FRUXA_NLE.tracks.length - 1);
-        FRUXA_NLE.seek(start, false);
+        FRUXA_NLE.seek(FRUXA_NLE.curSec, false);
         FRUXA_NLE.requestDraw();
       }
     };
@@ -190,4 +184,3 @@ window.FRUXA_STORE = {
     this.addStoreVideoToStage(title, url);
   }
 };
-    
