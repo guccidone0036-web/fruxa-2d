@@ -24,7 +24,7 @@ window.FRUXA_FLA_PARSER = {
       const name = dec.decode(u8.subarray(ptr + 46, ptr + 46 + nameLen));
       ptr += 46 + nameLen + extraLen + commLen;
 
-      if (name.endsWith("/") || /Duplicate Items|Tween|^bin\//i.test(name)) continue;
+      if (name.endsWith("/") || /^bin\//i.test(name)) continue;
       if (!/(DOMDocument\.xml$|LIBRARY\/.*\.xml$|\.(png|jpg|jpeg|webp)$)/i.test(name)) continue;
 
       const lNameLen = dv.getUint16(locOff + 26, true);
@@ -107,7 +107,7 @@ window.FRUXA_FLA_PARSER = {
   },
   compileShapeEl: function (shapeEl, fills, strokes, parentMat, ops) {
     const fillSegs = {};
-    const strokePaths = [];
+    const strokePaths = new Array();
     shapeEl.querySelectorAll("Edge").forEach(ed => {
       const raw = ed.getAttribute("edges") || "";
       let f0 = ed.getAttribute("fillStyle0");
@@ -115,11 +115,11 @@ window.FRUXA_FLA_PARSER = {
       let st = ed.getAttribute("strokeStyle");
       const tokens = raw.match(/[!|/[\]()SsCc]|#[0-9A-Fa-f.]+|[+-]?\d*\.?\d+/g);
       if (!tokens || tokens.length < 3) return;
-      let i = 0, cx = 0, cy = 0, segPts = [];
+      let i = 0, cx = 0, cy = 0, segPts = new Array();
       const flushSeg = () => {
-        if (segPts.length < 2) { segPts = []; return; }
-        if (f1 && fills[f1]) (fillSegs[f1] = fillSegs[f1] || []).push(segPts.slice());
-        if (f0 && fills[f0]) (fillSegs[f0] = fillSegs[f0] || []).push(segPts.slice().reverse());
+        if (segPts.length < 2) { segPts = new Array(); return; }
+        if (f1 && fills[f1]) (fillSegs[f1] = fillSegs[f1] || new Array()).push(segPts.slice());
+        if (f0 && fills[f0]) (fillSegs[f0] = fillSegs[f0] || new Array()).push(segPts.slice().reverse());
         if (st && strokes[st]) {
           const sp = new Path2D();
           sp.moveTo(segPts[0].x, segPts[0].y);
@@ -130,7 +130,7 @@ window.FRUXA_FLA_PARSER = {
           }
           strokePaths.push({ path: sp, stroke: strokes[st], m: parentMat });
         }
-        segPts = [];
+        segPts = new Array();
       };
       while (i < tokens.length) {
         const tk = tokens[i];
@@ -229,7 +229,7 @@ window.FRUXA_FLA_PARSER = {
       };
     });
 
-    const layers = [];
+    const layers = new Array();
     let maxF = 1;
     const rawLayers = Array.from(doc.querySelectorAll("DOMTimeline > layers > DOMLayer")).filter(l => {
       const lt = (l.getAttribute("layerType") || "").toLowerCase();
@@ -241,9 +241,9 @@ window.FRUXA_FLA_PARSER = {
       const isMask = (layerEl.getAttribute("layerType") || "").toLowerCase() === "mask";
       const hasParent = layerEl.hasAttribute("parentLayerIndex");
       const frames = Array.from(layerEl.querySelectorAll(":scope > frames > DOMFrame"));
-      const fList = [];
+      const fList = new Array();
 
-    frames.forEach((fr, fi) => {
+      frames.forEach((fr, fi) => {
         const s = +(fr.getAttribute("index") || 0);
         const d = +(fr.getAttribute("duration") || 1);
         if (s + d > maxF) maxF = s + d;
