@@ -15,7 +15,7 @@ window.FRUXA_STORE = {
       m.innerHTML = `<div class="md" style="max-width:450px;width:100%;background:radial-gradient(circle at top,#1e1b4b,#090d24);border:1.5px solid #6366f1;border-radius:16px;padding:14px">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <b style="color:#fde047;font-size:13px">👑 Fruxa Animation ★ Premium Store</b>
-          <button class="btn btn-red" onclick="document.getElementById('storeModal').style.display='none'">✕</button>
+          <button class="btn btn-red" onclick="FRUXA_STORE.closeStore()">✕</button>
         </div>
         <div style="font-size:9.5px;color:#38bdf8;text-align:center;margin-bottom:8px">High Quality Animations • Best Price • Free Characters</div>
         <div id="storeBody" style="max-height:380px;overflow-y:auto"></div>
@@ -23,6 +23,11 @@ window.FRUXA_STORE = {
       document.body.appendChild(m);
     }
     return m;
+  },
+  closeStore: function () {
+    document.querySelectorAll("#storeBody video").forEach(v => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {} });
+    const m = document.getElementById("storeModal");
+    if (m) m.style.display = "none";
   },
   openStore: function () {
     const m = this.ensureModal();
@@ -32,11 +37,7 @@ window.FRUXA_STORE = {
   renderStore: function () {
     const body = document.getElementById("storeBody");
     const cfg = window.FRUXA_STORE_DATA;
-    if (!body) return;
-    if (!cfg || !cfg.groups) {
-      body.innerHTML = `<div style="color:#fb7185;text-align:center;padding:20px">Store data loading error. Refresh page!</div>`;
-      return;
-    }
+    if (!body || !cfg || !cfg.groups) return;
     body.innerHTML = cfg.groups.map((grp, gi) => `
       <div style="background:linear-gradient(180deg,#0f172a,#1e1b4b);border:1.5px solid ${grp.badge};border-radius:14px;padding:8px;margin-bottom:10px;box-shadow:0 0 14px rgba(56,189,248,.2)">
         <div style="text-align:center;margin-bottom:6px">
@@ -49,7 +50,7 @@ window.FRUXA_STORE = {
             return `
             <div onclick="FRUXA_STORE.handleItem(${gi},${ii})" style="background:#020617;border:1.5px solid ${isFree ? '#34d399' : '#38bdf8'};border-radius:10px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column">
               <div style="width:100%;aspect-ratio:1/1;background:#090d24;position:relative;overflow:hidden">
-                <video src="${url}" autoplay loop muted playsinline preload="auto" onloadeddata="this.play()" style="width:100%;height:100%;object-fit:cover"></video>
+                <video data-src="${url}" autoplay loop muted playsinline preload="none" style="width:100%;height:100%;object-fit:cover"></video>
               </div>
               <div style="padding:4px 2px;text-align:center;background:#0b112e">
                 <div style="font-size:10px;font-weight:700;color:#e0f2fe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${it.label}</div>
@@ -61,6 +62,19 @@ window.FRUXA_STORE = {
           }).join("")}
         </div>
       </div>`).join("");
+
+    const obs = new IntersectionObserver((entries) => {
+      entries.forEach(en => {
+        const v = en.target;
+        if (en.isIntersecting) {
+          if (!v.src && v.dataset.src) { v.src = v.dataset.src; v.load(); }
+          v.play().catch(() => {});
+        } else {
+          try { v.pause(); } catch (e) {}
+        }
+      });
+    }, { root: body, threshold: 0.15 });
+    body.querySelectorAll("video").forEach(v => obs.observe(v));
   },
   handleItem: function (gi, ii) {
     const cfg = window.FRUXA_STORE_DATA;
@@ -70,7 +84,7 @@ window.FRUXA_STORE = {
     const isFree = it.price === 0 || this.unlocked.has(it.id);
 
     if (isFree) {
-      document.getElementById("storeModal").style.display = "none";
+      this.closeStore();
       if (window.FRUXA_NLE) {
         FRUXA_NLE.vidLib.push({ name: `${grp.name.split(" ")[0]} - ${it.label}`, url });
         FRUXA_NLE.renderVidLib();
@@ -97,8 +111,7 @@ window.FRUXA_STORE = {
     const { it, grp, url } = this.activeItem;
     this.saveUnlock(it.id);
     document.getElementById("payModal").style.display = "none";
-    document.getElementById("storeModal").style.display = "none";
-    this.renderStore();
+    this.closeStore();
     if (window.FRUXA_NLE) {
       FRUXA_NLE.vidLib.push({ name: `${grp.name.split(" ")[0]} - ${it.label}`, url });
       FRUXA_NLE.renderVidLib();
@@ -106,3 +119,4 @@ window.FRUXA_STORE = {
     }
   }
 };
+  
