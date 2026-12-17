@@ -158,7 +158,7 @@ window.FRUXA_FLA_PARSER = {
       flushSeg();
     });
 
-    const keyPt = (p) => `${Math.round(p.x * 10)},${Math.round(p.y * 10)}`;
+    const keyPt = (p) => `${Math.round(p.x * 5)},${Math.round(p.y * 5)}`;
     Object.keys(fillSegs).forEach(fId => {
       const segs = fillSegs[fId];
       const used = new Uint8Array(segs.length);
@@ -172,7 +172,9 @@ window.FRUXA_FLA_PARSER = {
           const tailKey = keyPt(chain[chain.length - 1]);
           for (let j = 0; j < segs.length; j++) {
             if (used[j]) continue;
-            if (keyPt(segs[j][0]) === tailKey) { used[j] = 1; chain.push(...segs[j].slice(1)); moved = true; break; }
+            if (keyPt(segs[j][0]) === tailKey) {
+              used[j] = 1; chain.push(...segs[j].slice(1)); moved = true; break;
+            }
           }
         }
         path.moveTo(chain[0].x, chain[0].y);
@@ -235,6 +237,7 @@ window.FRUXA_FLA_PARSER = {
     const layers = new Array();
     let maxF = 1;
     const rawLayers = Array.from(doc.querySelectorAll("DOMTimeline > layers > DOMLayer")).filter(l => {
+      if (l.getAttribute("visible") === "false") return false;
       const lt = (l.getAttribute("layerType") || "").toLowerCase();
       return lt !== "guide" && lt !== "motionguide" && lt !== "folder";
     });
