@@ -7,21 +7,20 @@ window.FRUXA_STORE = {
   },
   ensureModal: function () {
     let m = document.getElementById("storeModal");
-    if (!m) {
-      m = document.createElement("div");
-      m.id = "storeModal";
-      m.className = "ov";
-      m.style.cssText = "position:fixed;inset:0;background:rgba(2,4,12,.96);display:none;place-items:center;z-index:100000;padding:12px";
-      m.innerHTML = `<div class="md" style="max-width:450px;width:100%;background:radial-gradient(circle at top,#1e1b4b,#090d24);border:1.5px solid #6366f1;border-radius:16px;padding:14px">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <b style="color:#fde047;font-size:13px">👑 Fruxa Animation ★ Premium Store</b>
-          <button class="btn btn-red" onclick="FRUXA_STORE.closeStore()">✕</button>
-        </div>
-        <div style="font-size:9.5px;color:#38bdf8;text-align:center;margin-bottom:8px">High Quality Animations • Best Price • Free Characters</div>
-        <div id="storeBody" style="max-height:380px;overflow-y:auto"></div>
-      </div>`;
-      document.body.appendChild(m);
-    }
+    if (m) m.remove();
+    m = document.createElement("div");
+    m.id = "storeModal";
+    m.style.cssText = "position:fixed;inset:0;background:radial-gradient(circle at top,#1e1b4b,#03050f 75%);display:none;flex-direction:column;z-index:100000;overflow:hidden";
+    m.innerHTML = `
+      <div style="height:48px;background:#090d24;border-bottom:1.5px solid #6366f1;display:flex;justify-content:space-between;align-items:center;padding:0 12px;flex-shrink:0">
+        <b style="color:#fde047;font-size:13.5px">👑 Fruxa Animation ★ Store</b>
+        <button class="btn btn-red" onclick="FRUXA_STORE.closeStore()">← Back to Studio</button>
+      </div>
+      <div style="font-size:10px;color:#38bdf8;text-align:center;padding:6px;background:#060919;border-bottom:1px solid #1e293b;flex-shrink:0">
+        Tap any FREE or Unlocked animation to Add directly to Layer
+      </div>
+      <div id="storeBody" style="flex:1;overflow-y:auto;padding:10px;-webkit-overflow-scrolling:touch"></div>`;
+    document.body.appendChild(m);
     return m;
   },
   closeStore: function () {
@@ -31,7 +30,7 @@ window.FRUXA_STORE = {
   },
   openStore: function () {
     const m = this.ensureModal();
-    m.style.display = "grid";
+    m.style.display = "flex";
     this.renderStore();
   },
   renderStore: function () {
@@ -39,11 +38,11 @@ window.FRUXA_STORE = {
     const cfg = window.FRUXA_STORE_DATA;
     if (!body || !cfg || !cfg.groups) return;
     body.innerHTML = cfg.groups.map((grp, gi) => `
-      <div style="background:linear-gradient(180deg,#0f172a,#1e1b4b);border:1.5px solid ${grp.badge};border-radius:14px;padding:8px;margin-bottom:10px;box-shadow:0 0 14px rgba(56,189,248,.2)">
-        <div style="text-align:center;margin-bottom:6px">
-          <span style="background:linear-gradient(90deg,#7c3aed,#ec4899);color:#fff;font-size:11px;font-weight:800;padding:3px 12px;border-radius:999px;border:1px solid #fde047">✨ ${grp.name} ✨</span>
+      <div style="background:linear-gradient(180deg,#0f172a,#1e1b4b);border:1.5px solid ${grp.badge};border-radius:14px;padding:8px;margin-bottom:12px;max-width:520px;margin-left:auto;margin-right:auto">
+        <div style="text-align:center;margin-bottom:7px">
+          <span style="background:linear-gradient(90deg,#7c3aed,#ec4899);color:#fff;font-size:11.5px;font-weight:800;padding:4px 14px;border-radius:999px;border:1px solid #fde047">✨ ${grp.name} ✨</span>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px">
           ${grp.items.map((it, ii) => {
             const isFree = it.price === 0 || this.unlocked.has(it.id);
             const url = `${cfg.baseUrl}${it.file}`;
@@ -52,10 +51,10 @@ window.FRUXA_STORE = {
               <div style="width:100%;aspect-ratio:1/1;background:#090d24;position:relative;overflow:hidden">
                 <video data-src="${url}" autoplay loop muted playsinline preload="none" style="width:100%;height:100%;object-fit:cover"></video>
               </div>
-              <div style="padding:4px 2px;text-align:center;background:#0b112e">
-                <div style="font-size:10px;font-weight:700;color:#e0f2fe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${it.label}</div>
-                <div style="margin-top:3px;border-radius:6px;padding:2px 0;font-size:10.5px;font-weight:900;background:${isFree ? '#16a34a' : '#facc15'};color:${isFree ? '#fff' : '#090d24'}">
-                  ${isFree ? 'FREE ✓' : '₹' + it.price}
+              <div style="padding:5px 3px;text-align:center;background:#0b112e">
+                <div style="font-size:10.5px;font-weight:700;color:#e0f2fe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${it.label}</div>
+                <div style="margin-top:3px;border-radius:6px;padding:3px 0;font-size:10.5px;font-weight:900;background:${isFree ? '#16a34a' : '#facc15'};color:${isFree ? '#fff' : '#090d24'}">
+                  ${isFree ? '+ Add to Layer' : '₹' + it.price}
                 </div>
               </div>
             </div>`;
@@ -119,4 +118,3 @@ window.FRUXA_STORE = {
     }
   }
 };
-  
