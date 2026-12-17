@@ -124,24 +124,49 @@ window.FRUXA_STORE = {
     });
     this.runThumbQueue();
   },
-  addStoreVideoToStage: async function (fileName, url) {
+  addStoreVideoToStage: function (fileName, url) {
     const st = document.getElementById("storeStatusBar");
-    if (st) st.innerHTML = `<b style="color:#34d399">⏳ Downloading "${fileName}" to Layer...</b>`;
-    try {
-      const resp = await fetch(url);
-      if (!resp.ok) throw new Error("fetch failed");
-      const blob = await resp.blob();
-      const realFile = new File([blob], fileName, { type: "video/mp4" });
+    if (st) st.innerHTML = `<b style="color:#34d399">⏳ Loading "${fileName}" to Layer...</b>`;
+    const v = document.createElement("video");
+    v.muted = true;
+    v.loop = true;
+    v.playsInline = true;
+    v.preload = "auto";
+    v.src = url;
+    v.onloadeddata = () => {
+      v.currentTime = 0.05;
       this.closeStore();
-      if (window.FRUXA_NLE && FRUXA_NLE.addVideoMedia) {
-        await FRUXA_NLE.addVideoMedia({ files: [realFile] });
-        if (FRUXA_NLE.vidLib && FRUXA_NLE.vidLib.length) {
-          FRUXA_NLE.addClip("vid", fileName, FRUXA_NLE.vidLib.length - 1);
-        }
+      if (window.FRUXA_NLE) {
+        const dur = Math.max(3, Math.min(120, v.duration || 6));
+        const start = FRUXA_NLE.curSec || 0;
+        if (start + dur > FRUXA_NLE.totalSec) FRUXA_NLE.totalSec = Math.ceil(start + dur + 2);
+        FRUXA_NLE.vidLib.push({ name: fileName, el: v, vid: v, dur });
+        if (FRUXA_NLE.renderVidLib) FRUXA_NLE.renderVidLib();
+        FRUXA_NLE.tracks.push({
+          id: "tr_" + Date.now(),
+          type: "vid",
+          label: fileName,
+          name: fileName,
+          vid: v,
+          el: v,
+          start: start,
+          dur: dur,
+          x: 960,
+          y: 540,
+          scale: 0.85,
+          flip: false,
+          chroma: false,
+          keys: [{ t: start, x: 960, y: 540, scale: 0.85 }]
+        });
+        FRUXA_NLE.renderTracks();
+        FRUXA_NLE.selectLayer(FRUXA_NLE.tracks.length - 1);
+        FRUXA_NLE.seek(start, false);
+        FRUXA_NLE.requestDraw();
       }
-    } catch (e) {
-      if (st) st.innerHTML = `<b style="color:#fb7185">❌ Download failed. Check internet & tap again!</b>`;
-    }
+    };
+    v.onerror = () => {
+      if (st) st.innerHTML = `<b style="color:#fb7185">❌ Video load failed. Check internet & tap again!</b>`;
+    };
   },
   handleItem: function (gi, ii) {
     const cfg = window.FRUXA_STORE_DATA;
