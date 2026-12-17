@@ -223,3 +223,4 @@ window.FRUXA_FLA = {
       </div>`).join("");
   }
 };
+        
