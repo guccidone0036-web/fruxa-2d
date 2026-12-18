@@ -6,14 +6,15 @@ window.FRUXA_FLA = {
   resolveSym: function (ref, rawXmlMap, symCache, symIndex) {
     if (!ref) return null;
     if (symCache[ref]) return symCache[ref];
-    const key = symIndex[ref] || symIndex[ref.toLowerCase()] || symIndex[ref.split("/").pop().toLowerCase()];
+    const cleanRef = ref.replace(/^\/+/, "");
+    const key = symIndex[cleanRef] || symIndex[cleanRef.toLowerCase()] || symIndex[cleanRef.split("/").pop().toLowerCase()];
     if (!key || !rawXmlMap[key]) return null;
     const parsed = FRUXA_FLA_PARSER.parseTimelineXml(rawXmlMap[key]);
     symCache[ref] = parsed;
     return parsed;
   },
   renderTimelineAt: function (tlObj, localF, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth) {
-    if (!tlObj || depth > 12) return false;
+    if (!tlObj || depth > 14) return false;
     const fIdx = localF % Math.max(1, tlObj.maxF);
     let drew = false;
     let activeMask = false;
@@ -63,6 +64,7 @@ window.FRUXA_FLA = {
           mat = FRUXA_FLA_PARSER.lerpMat(ins.m, node.nextInsts[i].m, t);
         }
         ctx.save();
+        if (ins.alpha !== undefined && ins.alpha < 1) ctx.globalAlpha *= ins.alpha;
         if (mat) ctx.transform(mat[0], mat[1], mat[2], mat[3], mat[4], mat[5]);
         if (ins.isBmp) {
           const im = bitmapsMap[ins.ref] || bitmapsMap[ins.ref.split("/").pop()];
@@ -136,8 +138,6 @@ window.FRUXA_FLA = {
             rawXmlMap[symName] = val;
             symIndex[symName] = symName;
             symIndex[symName.toLowerCase()] = symName;
-            const shortKey = symName.split("/").pop().toLowerCase();
-            if (!symIndex[shortKey]) symIndex[shortKey] = symName;
           } else if (val instanceof Uint8Array) {
             const mime = /\.png$/i.test(path) ? "image/png" : "image/jpeg";
             const im = new Image();
@@ -147,6 +147,10 @@ window.FRUXA_FLA = {
             rawImgs.push(im);
           }
         }
+        Object.keys(rawXmlMap).sort((a, b) => a.length - b.length).forEach(sn => {
+          const sk = sn.split("/").pop().toLowerCase();
+          if (!symIndex[sk]) symIndex[sk] = sn;
+        });
 
         const cleanName = file.name.replace(/\.(fla|xfl|zip)$/i, "");
         const mainTl = domXml ? FRUXA_FLA_PARSER.parseTimelineXml(domXml) : null;
@@ -223,4 +227,3 @@ window.FRUXA_FLA = {
       </div>`).join("");
   }
 };
-        
