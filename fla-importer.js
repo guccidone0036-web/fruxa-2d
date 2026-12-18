@@ -15,65 +15,24 @@ window.FRUXA_FLA = {
     return parsed;
   },
 
-  makeCanvasFill: function (ctx, fillDef) {
-    if (!fillDef) return "rgba(0,0,0,0)";
-    if (typeof fillDef === "string") return fillDef;
-    if (fillDef.isGrad && fillDef.stops && fillDef.stops.length) {
-      const m = fillDef.gm ? fillDef.gm : new Array(1, 0, 0, 1, 0, 0);
-      const p0x = -819.2 * m[0] + m[4], p0y = -819.2 * m[1] + m[5];
-      const p1x = 819.2 * m[0] + m[4], p1y = 819.2 * m[1] + m[5];
-      const r = Math.max(1, Math.hypot(p1x - m[4], p1y - m[5]));
-      const grad = fillDef.isRadial
-        ? ctx.createRadialGradient(m[4], m[5], 0, m[4], m[5], r)
-        : ctx.createLinearGradient(p0x, p0y, p1x, p1y);
-      for (let i = 0; i < fillDef.stops.length; i++) {
-        grad.addColorStop(fillDef.stops[i].ratio, fillDef.stops[i].rgba);
-      }
-      return grad;
-    }
-    return "rgba(0,0,0,0)";
-  },
   renderTimelineAt: function (tlObj, localF, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth) {
     if (!tlObj || depth > 14) return false;
     const fIdx = localF % Math.max(1, tlObj.maxF);
     let drew = false;
-    let activeMaskIdx = -1;
 
     for (let li = 0; li < tlObj.layers.length; li++) {
       const layer = tlObj.layers[li];
-      if (activeMaskIdx >= 0 && layer.pIdx !== activeMaskIdx) {
-        ctx.restore();
-        activeMaskIdx = -1;
-      }
       const curF = layer.frames.find(x => fIdx >= x.s && fIdx < x.s + x.d);
       if (!curF) continue;
       const node = curF.node;
       const t = (curF.tween && curF.d > 1) ? ((fIdx - curF.s) / curF.d) : 0;
 
-      if (layer.isMask) {
-        try {
-          if (activeMaskIdx >= 0) ctx.restore();
-          ctx.save();
-          ctx.beginPath();
-          for (let i = 0; i < node.ops.length; i++) {
-            const op = node.ops[i];
-            if (op.path && ctx.addPath) {
-              const dm = op.m ? new DOMMatrix(op.m) : null;
-              ctx.addPath(op.path, dm);
-            }
-          }
-          ctx.clip("evenodd");
-          activeMaskIdx = layer.rawIdx;
-        } catch (e) {}
-        continue;
-      }
-
       for (let i = 0; i < node.ops.length; i++) {
         const op = node.ops[i];
         ctx.save();
         if (op.m) ctx.transform(op.m[0], op.m[1], op.m[2], op.m[3], op.m[4], op.m[5]);
-        if (op.fill) {
-          ctx.fillStyle = this.makeCanvasFill(ctx, op.fill);
+        if (op.fill && typeof op.fill === "string") {
+          ctx.fillStyle = op.fill;
           ctx.fill(op.path, "evenodd");
           drew = true;
         }
@@ -113,7 +72,6 @@ window.FRUXA_FLA = {
         ctx.restore();
       }
     }
-    if (activeMaskIdx >= 0) ctx.restore();
     return drew;
   },
 
@@ -150,7 +108,6 @@ window.FRUXA_FLA = {
     this.pendingChar = null;
     this.closeFlaTab();
   },
-
   importFiles: async function (inp) {
     const files = Array.from(inp.files || new Array());
     if (!files.length) return;
