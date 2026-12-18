@@ -54,6 +54,7 @@ window.FRUXA_FLA_PARSER = {
     }
     return parseFloat(tok) / 20;
   },
+
   mulMat: function (m1, m2) {
     if (!m1) return m2;
     if (!m2) return m1;
@@ -104,8 +105,8 @@ window.FRUXA_FLA_PARSER = {
   parseFillDef: function (fs) {
     const sc = fs.querySelector("SolidColor");
     if (sc) {
-      if (!sc.hasAttribute("color")) return { isImplicitMask: true };
-      const col = sc.getAttribute("color") || "#000000";
+      const col = (sc.getAttribute("color") || "#000000").toUpperCase();
+      if (col === "#FF0000" || col === "#FE0000") return "rgba(0,0,0,0)";
       const al = sc.getAttribute("alpha");
       if (al !== null && +al <= 0.02) return "rgba(0,0,0,0)";
       if (al !== null && +al < 1) return this.hexToRgba(col, +al);
@@ -117,7 +118,7 @@ window.FRUXA_FLA_PARSER = {
       if (!entries.length) return "rgba(0,0,0,0)";
       const opaque = entries.filter(ge => ge.getAttribute("alpha") === null || +ge.getAttribute("alpha") > 0.25);
       const pick = opaque.length ? opaque[0] : entries[0];
-      const col = pick.getAttribute("color") || "#DF956D";
+      const col = pick.getAttribute("color") || "#BE7A55";
       const al = pick.getAttribute("alpha") !== null ? +pick.getAttribute("alpha") : 1;
       if (al <= 0.05) return "rgba(0,0,0,0)";
       return al < 1 ? this.hexToRgba(col, al) : col;
@@ -137,8 +138,12 @@ window.FRUXA_FLA_PARSER = {
       let i = 0, cx = 0, cy = 0, segPts = new Array();
       const flushSeg = () => {
         if (segPts.length < 2) { segPts = new Array(); return; }
-        if (f1 && fills[f1]) (fillSegs[f1] = fillSegs[f1] || new Array()).push(segPts.slice());
-        if (f0 && fills[f0]) (fillSegs[f0] = fillSegs[f0] || new Array()).push(segPts.slice().reverse());
+        if (f1 && fills[f1] && fills[f1] !== "rgba(0,0,0,0)") {
+          (fillSegs[f1] = fillSegs[f1] || new Array()).push(segPts.slice());
+        }
+        if (f0 && fills[f0] && fills[f0] !== "rgba(0,0,0,0)") {
+          (fillSegs[f0] = fillSegs[f0] || new Array()).push(segPts.slice().reverse());
+        }
         if (st && strokes[st]) {
           const sp = new Path2D();
           sp.moveTo(segPts[0].x, segPts[0].y);
@@ -176,10 +181,10 @@ window.FRUXA_FLA_PARSER = {
       flushSeg();
     });
 
-    const keyPt = (p) => `${Math.round(p.x * 5)},${Math.round(p.y * 5)}`;
+    const keyPt = (p) => `${Math.round(p.x * 2)},${Math.round(p.y * 2)}`;
     Object.keys(fillSegs).forEach(fId => {
       const fDef = fills[fId];
-      if (!fDef || fDef.isImplicitMask) return;
+      if (!fDef || fDef === "rgba(0,0,0,0)") return;
       const segs = fillSegs[fId];
       const used = new Uint8Array(segs.length);
       const path = new Path2D();
