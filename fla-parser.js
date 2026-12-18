@@ -89,22 +89,36 @@ window.FRUXA_FLA_PARSER = {
       +(m.getAttribute("ty") || 0)
     );
   },
+  hexToRgba: function (hex, alpha) {
+    const c = (hex || "#000000").replace("#", "");
+    const r = parseInt(c.slice(0, 2), 16) || 0;
+    const g = parseInt(c.slice(2, 4), 16) || 0;
+    const b = parseInt(c.slice(4, 6), 16) || 0;
+    return `rgba(${r},${g},${b},${alpha})`;
+  },
   parseFillDef: function (fs) {
     const sc = fs.querySelector("SolidColor");
     if (sc) {
       const col = sc.getAttribute("color") || "#000000";
       const al = sc.getAttribute("alpha");
       if (al !== null && +al <= 0.02) return "rgba(0,0,0,0)";
-      if (al !== null && +al < 1) {
-        const r = parseInt(col.slice(1, 3), 16) || 0;
-        const g = parseInt(col.slice(3, 5), 16) || 0;
-        const b = parseInt(col.slice(5, 7), 16) || 0;
-        return `rgba(${r},${g},${b},${+al})`;
-      }
+      if (al !== null && +al < 1) return this.hexToRgba(col, +al);
       return col;
     }
-    const ge = fs.querySelector("GradientEntry");
-    return ge ? (ge.getAttribute("color") || "#000000") : "#000000";
+    const lg = fs.querySelector("LinearGradient, RadialGradient");
+    if (lg) {
+      const entries = Array.from(lg.querySelectorAll("GradientEntry"));
+      if (!entries.length) return "rgba(0,0,0,0)";
+      const gm = this.readElMat(lg);
+      const stops = entries.map(ge => {
+        const col = ge.getAttribute("color") || "#000000";
+        const al = ge.getAttribute("alpha") !== null ? +ge.getAttribute("alpha") : 1;
+        const ratio = Math.min(1, Math.max(0, +(ge.getAttribute("ratio") || 0)));
+        return { ratio, rgba: this.hexToRgba(col, al) };
+      });
+      return { isGrad: true, isRadial: lg.tagName === "RadialGradient", gm, stops };
+    }
+    return "rgba(0,0,0,0)";
   },
   compileShapeEl: function (shapeEl, fills, strokes, parentMat, ops) {
     const fillSegs = {};
@@ -241,16 +255,20 @@ window.FRUXA_FLA_PARSER = {
 
     const layers = new Array();
     let maxF = 1;
-    const rawLayers = Array.from(doc.querySelectorAll("DOMTimeline > layers > DOMLayer")).filter(l => {
-      if (l.getAttribute("visible") === "false") return false;
-      const lt = (l.getAttribute("layerType") || "").toLowerCase();
-      return lt !== "guide" && lt !== "motionguide" && lt !== "folder";
+    const allDomLayers = Array.from(doc.querySelectorAll("DOMTimeline > layers > DOMLayer"));
+    const maskIndices = new Set();
+    allDomLayers.forEach((l, idx) => {
+      if ((l.getAttribute("layerType") || "").toLowerCase() === "mask") maskIndices.add(idx);
     });
 
-    for (let li = rawLayers.length - 1; li >= 0; li--) {
-      const layerEl = rawLayers[li];
-      const isMask = (layerEl.getAttribute("layerType") || "").toLowerCase() === "mask";
-      const hasParent = layerEl.hasAttribute("parentLayerIndex");
+    for (let li = allDomLayers.length - 1; li >= 0; li--) {
+      const layerEl = allDomLayers[li];
+      if (layerEl.getAttribute("visible") === "false") continue;
+      const lt = (layerEl.getAttribute("layerType") || "").toLowerCase();
+      if (lt === "guide" || lt === "motionguide" || lt === "folder") continue;
+      const isMask = lt === "mask";
+      const pIdx = layerEl.hasAttribute("parentLayerIndex") ? +layerEl.getAttribute("parentLayerIndex") : -1;
+      const isMaskedChild = pIdx >= 0 && maskIndices.has(pIdx);
       const frames = Array.from(layerEl.querySelectorAll(":scope > frames > DOMFrame"));
       const fList = new Array();
 
@@ -272,9 +290,8 @@ window.FRUXA_FLA_PARSER = {
         }
         fList.push({ s, d, tween, node: { ops, insts, nextInsts } });
       });
-      if (fList.length) layers.push({ isMask, hasParent, frames: fList });
+      if (fList.length) layers.push({ rawIdx: li, isMask, pIdx, isMaskedChild, frames: fList });
     }
     return { layers, maxF, stageW, stageH };
   }
 };
-                                                                  
