@@ -203,12 +203,17 @@ window.FRUXA_FLA_PARSER = {
         const ref = ch.getAttribute("libraryItemName") || "";
         if (!ref) return;
         const colEl = ch.querySelector(":scope > color > Color");
-        if (colEl && colEl.getAttribute("alphaMultiplier") !== null && +colEl.getAttribute("alphaMultiplier") <= 0.02) return;
+        let alpha = 1;
+        if (colEl && colEl.getAttribute("alphaMultiplier") !== null) {
+          alpha = +colEl.getAttribute("alphaMultiplier");
+          if (alpha <= 0.02) return;
+        }
         const iMat = this.mulMat(curMat, this.readElMat(ch));
         insts.push({
           isBmp: tag === "DOMBitmapInstance",
           ref,
           m: iMat,
+          alpha,
           firstF: +(ch.getAttribute("firstFrame") || 0),
           loop: ch.getAttribute("loop") || "loop"
         });
@@ -272,3 +277,4 @@ window.FRUXA_FLA_PARSER = {
     return { layers, maxF, stageW, stageH };
   }
 };
+                                                                  
