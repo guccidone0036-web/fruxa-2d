@@ -33,7 +33,7 @@ window.FRUXA_FLA = {
         if (op.m) ctx.transform(op.m[0], op.m[1], op.m[2], op.m[3], op.m[4], op.m[5]);
         if (op.fill && typeof op.fill === "string") {
           ctx.fillStyle = op.fill;
-          ctx.fill(op.path, "evenodd");
+          ctx.fill(op.path, "nonzero");
           drew = true;
         }
         if (op.stroke) {
@@ -108,6 +108,7 @@ window.FRUXA_FLA = {
     this.pendingChar = null;
     this.closeFlaTab();
   },
+
   importFiles: async function (inp) {
     const files = Array.from(inp.files || new Array());
     if (!files.length) return;
