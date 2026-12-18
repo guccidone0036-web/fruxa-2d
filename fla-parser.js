@@ -43,6 +43,7 @@ window.FRUXA_FLA_PARSER = {
     }
     return out;
   },
+
   parseTwip: function (tok) {
     if (!tok) return 0;
     if (tok.startsWith("#")) {
@@ -65,9 +66,10 @@ window.FRUXA_FLA_PARSER = {
       m1[1] * m2[4] + m1[3] * m2[5] + m1[5]
     );
   },
+
   lerpMat: function (m1, m2, t) {
-    const a = m1 || new Array(1, 0, 0, 1, 0, 0);
-    const b = m2 || new Array(1, 0, 0, 1, 0, 0);
+    const a = m1 ? m1 : new Array(1, 0, 0, 1, 0, 0);
+    const b = m2 ? m2 : new Array(1, 0, 0, 1, 0, 0);
     return new Array(
       a[0] + (b[0] - a[0]) * t,
       a[1] + (b[1] - a[1]) * t,
@@ -77,6 +79,7 @@ window.FRUXA_FLA_PARSER = {
       a[5] + (b[5] - a[5]) * t
     );
   },
+
   readElMat: function (el) {
     const m = el.querySelector(":scope > matrix > Matrix, :scope > Matrix");
     if (!m) return null;
@@ -89,6 +92,7 @@ window.FRUXA_FLA_PARSER = {
       +(m.getAttribute("ty") || 0)
     );
   },
+
   hexToRgba: function (hex, alpha) {
     const c = (hex || "#000000").replace("#", "");
     const r = parseInt(c.slice(0, 2), 16) || 0;
@@ -96,9 +100,11 @@ window.FRUXA_FLA_PARSER = {
     const b = parseInt(c.slice(4, 6), 16) || 0;
     return `rgba(${r},${g},${b},${alpha})`;
   },
+
   parseFillDef: function (fs) {
     const sc = fs.querySelector("SolidColor");
     if (sc) {
+      if (!sc.hasAttribute("color")) return { isImplicitMask: true };
       const col = sc.getAttribute("color") || "#000000";
       const al = sc.getAttribute("alpha");
       if (al !== null && +al <= 0.02) return "rgba(0,0,0,0)";
@@ -109,14 +115,12 @@ window.FRUXA_FLA_PARSER = {
     if (lg) {
       const entries = Array.from(lg.querySelectorAll("GradientEntry"));
       if (!entries.length) return "rgba(0,0,0,0)";
-      const gm = this.readElMat(lg);
-      const stops = entries.map(ge => {
-        const col = ge.getAttribute("color") || "#000000";
-        const al = ge.getAttribute("alpha") !== null ? +ge.getAttribute("alpha") : 1;
-        const ratio = Math.min(1, Math.max(0, +(ge.getAttribute("ratio") || 0)));
-        return { ratio, rgba: this.hexToRgba(col, al) };
-      });
-      return { isGrad: true, isRadial: lg.tagName === "RadialGradient", gm, stops };
+      const opaque = entries.filter(ge => ge.getAttribute("alpha") === null || +ge.getAttribute("alpha") > 0.25);
+      const pick = opaque.length ? opaque[0] : entries[0];
+      const col = pick.getAttribute("color") || "#DF956D";
+      const al = pick.getAttribute("alpha") !== null ? +pick.getAttribute("alpha") : 1;
+      if (al <= 0.05) return "rgba(0,0,0,0)";
+      return al < 1 ? this.hexToRgba(col, al) : col;
     }
     return "rgba(0,0,0,0)";
   },
@@ -174,6 +178,8 @@ window.FRUXA_FLA_PARSER = {
 
     const keyPt = (p) => `${Math.round(p.x * 5)},${Math.round(p.y * 5)}`;
     Object.keys(fillSegs).forEach(fId => {
+      const fDef = fills[fId];
+      if (!fDef || fDef.isImplicitMask) return;
       const segs = fillSegs[fId];
       const used = new Uint8Array(segs.length);
       const path = new Path2D();
@@ -199,10 +205,11 @@ window.FRUXA_FLA_PARSER = {
         }
         path.closePath();
       }
-      ops.push({ path, fill: fills[fId], stroke: null, m: parentMat });
+      ops.push({ path, fill: fDef, stroke: null, m: parentMat });
     });
     strokePaths.forEach(sp => ops.push({ path: sp.path, fill: null, stroke: sp.stroke, m: sp.m }));
   },
+
   walkElements: function (containerEl, fills, strokes, curMat, ops, insts) {
     if (!containerEl) return;
     Array.from(containerEl.children).forEach(ch => {
@@ -234,6 +241,7 @@ window.FRUXA_FLA_PARSER = {
       }
     });
   },
+
   parseTimelineXml: function (xmlStr) {
     const doc = new DOMParser().parseFromString(xmlStr, "text/xml");
     const docEl = doc.querySelector("DOMDocument");
@@ -256,19 +264,13 @@ window.FRUXA_FLA_PARSER = {
     const layers = new Array();
     let maxF = 1;
     const allDomLayers = Array.from(doc.querySelectorAll("DOMTimeline > layers > DOMLayer"));
-    const maskIndices = new Set();
-    allDomLayers.forEach((l, idx) => {
-      if ((l.getAttribute("layerType") || "").toLowerCase() === "mask") maskIndices.add(idx);
-    });
 
     for (let li = allDomLayers.length - 1; li >= 0; li--) {
       const layerEl = allDomLayers[li];
       if (layerEl.getAttribute("visible") === "false") continue;
       const lt = (layerEl.getAttribute("layerType") || "").toLowerCase();
-      if (lt === "guide" || lt === "motionguide" || lt === "folder") continue;
-      const isMask = lt === "mask";
-      const pIdx = layerEl.hasAttribute("parentLayerIndex") ? +layerEl.getAttribute("parentLayerIndex") : -1;
-      const isMaskedChild = pIdx >= 0 && maskIndices.has(pIdx);
+      if (lt === "guide" || lt === "motionguide" || lt === "folder" || lt === "mask") continue;
+
       const frames = Array.from(layerEl.querySelectorAll(":scope > frames > DOMFrame"));
       const fList = new Array();
 
@@ -290,7 +292,7 @@ window.FRUXA_FLA_PARSER = {
         }
         fList.push({ s, d, tween, node: { ops, insts, nextInsts } });
       });
-      if (fList.length) layers.push({ rawIdx: li, isMask, pIdx, isMaskedChild, frames: fList });
+      if (fList.length) layers.push({ frames: fList });
     }
     return { layers, maxF, stageW, stageH };
   }
