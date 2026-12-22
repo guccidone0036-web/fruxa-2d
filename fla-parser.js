@@ -115,12 +115,27 @@ window.FRUXA_FLA_PARSER = {
     if (lg) {
       const entries = Array.from(lg.querySelectorAll("GradientEntry"));
       if (!entries.length) return "rgba(0,0,0,0)";
-      const opaque = entries.filter(ge => ge.getAttribute("alpha") === null || +ge.getAttribute("alpha") > 0.25);
-      const pick = opaque.length ? opaque[0] : entries[0];
-      const col = pick.getAttribute("color") || "#BE7A55";
-      const al = pick.getAttribute("alpha") !== null ? +pick.getAttribute("alpha") : 1;
-      if (al <= 0.05) return "rgba(0,0,0,0)";
-      return al < 1 ? this.hexToRgba(col, al) : col;
+      const parsed = entries.map(ge => {
+        const hex = (ge.getAttribute("color") || "#BE7A55").replace("#", "");
+        const alpha = ge.getAttribute("alpha") !== null ? Math.max(0, Math.min(1, +ge.getAttribute("alpha"))) : 1;
+        return {
+          r: parseInt(hex.slice(0, 2), 16) || 0,
+          g: parseInt(hex.slice(2, 4), 16) || 0,
+          b: parseInt(hex.slice(4, 6), 16) || 0,
+          alpha,
+          ratio: ge.getAttribute("ratio") !== null ? Math.max(0, Math.min(1, +ge.getAttribute("ratio") / 255)) : null
+        };
+      }).filter(v => v.alpha > 0.05);
+      if (!parsed.length) return "rgba(0,0,0,0)";
+      let rr = 0, gg = 0, bb = 0, total = 0;
+      parsed.forEach((v, i) => {
+        const prev = i ? parsed[i - 1].ratio : 0;
+        const next = i < parsed.length - 1 ? parsed[i + 1].ratio : 1;
+        const weight = Math.max(0.05, ((v.ratio === null ? 0.5 : v.ratio) - (prev === null ? 0 : prev) + (next === null ? 1 : next - (v.ratio === null ? 0.5 : v.ratio))) / 2) * v.alpha;
+        rr += v.r * weight; gg += v.g * weight; bb += v.b * weight; total += weight;
+      });
+      if (!total) return "rgba(0,0,0,0)";
+      return "#" + [rr, gg, bb].map(v => Math.round(v / total).toString(16).padStart(2, "0")).join("").toUpperCase();
     }
     return "rgba(0,0,0,0)";
   },
@@ -180,7 +195,7 @@ window.FRUXA_FLA_PARSER = {
       flushSeg();
     });
 
-    const samePoint = (a, b) => Math.abs(a.x - b.x) <= 0.75 && Math.abs(a.y - b.y) <= 0.75;
+    const samePoint = (a, b) => Math.abs(a.x - b.x) <= 2 && Math.abs(a.y - b.y) <= 2;
     const reversed = seg => seg.slice().reverse();
     Object.keys(fillSegs).forEach(fId => {
       const fDef = fills[fId];
