@@ -441,18 +441,21 @@ window.FRUXA_NLE = {
 
     if (sel && sel.type !== "cam" && sel.type !== "bg") {
       const cropOpen = document.getElementById("cropPanel") && document.getElementById("cropPanel").style.display === "block";
-      const base = 190 * (sel.scale || 1);
+      const img = sel.item && (sel.item.img || (sel.item.animFrames && sel.item.animFrames[0]));
+      const iw = sel.type === "bg" ? 1920 : (sel.type === "vid" ? 1280 : Math.min(1080, img && (img.naturalWidth || img.width) || 1080));
+      const ih = sel.type === "bg" ? 1080 : (sel.type === "vid" ? 720 : (img && (img.naturalHeight || img.height) || iw));
+      const baseX = iw * 0.5 * (sel.scale || 1), baseY = ih * 0.5 * (sel.scale || 1);
       const cl = sel.cropL ?? sel.cropW ?? 1, cr = sel.cropR ?? sel.cropW ?? 1;
       const ct = sel.cropT ?? sel.cropH ?? 1, cb = sel.cropB ?? sel.cropH ?? 1;
-      const left = sel.x - base * cl, right = sel.x + base * cr;
-      const top = sel.y - base * ct, bottom = sel.y + base * cb;
+      const left = sel.x - baseX * cl, right = sel.x + baseX * cr;
+      const top = sel.y - baseY * ct, bottom = sel.y + baseY * cb;
       if (cropOpen) {
         const handles = [
           ["cropLeft", left, sel.y], ["cropRight", right, sel.y],
           ["cropTop", sel.x, top], ["cropBottom", sel.x, bottom]
         ];
         for (const [kind, hx, hy] of handles) if (Math.hypot(sx-hx, sy-hy) < 115) {
-          this.dragInfo = { kind, sx, sy, base }; return;
+          this.dragInfo = { kind, sx, sy, baseX, baseY }; return;
         }
       }
       const hw = base * (sel.cropW || 1), hh = base * (sel.cropH || 1);
@@ -497,12 +500,12 @@ window.FRUXA_NLE = {
       const sl = document.getElementById("sizeSl");
       if (sl) sl.value = Math.min(4, sel.scale);
     } else if (d.kind === "cropLeft" || d.kind === "cropRight" || d.kind === "cropTop" || d.kind === "cropBottom") {
-      const b = d.base;
+      const bx = d.baseX, by = d.baseY;
       sel.cropMask = "manual";
-      if (d.kind === "cropLeft") sel.cropL = Math.max(0.08, Math.min(1.8, +((sel.x - sx) / b).toFixed(2)));
-      if (d.kind === "cropRight") sel.cropR = Math.max(0.08, Math.min(1.8, +((sx - sel.x) / b).toFixed(2)));
-      if (d.kind === "cropTop") sel.cropT = Math.max(0.08, Math.min(1.8, +((sel.y - sy) / b).toFixed(2)));
-      if (d.kind === "cropBottom") sel.cropB = Math.max(0.08, Math.min(1.8, +((sy - sel.y) / b).toFixed(2)));
+      if (d.kind === "cropLeft") sel.cropL = Math.max(0.01, Math.min(1.8, +((sel.x - sx) / bx).toFixed(3)));
+      if (d.kind === "cropRight") sel.cropR = Math.max(0.01, Math.min(1.8, +((sx - sel.x) / bx).toFixed(3)));
+      if (d.kind === "cropTop") sel.cropT = Math.max(0.01, Math.min(1.8, +((sel.y - sy) / by).toFixed(3)));
+      if (d.kind === "cropBottom") sel.cropB = Math.max(0.01, Math.min(1.8, +((sy - sel.y) / by).toFixed(3)));
       sel.cropW = ((sel.cropL ?? 1) + (sel.cropR ?? 1)) / 2;
       sel.cropH = ((sel.cropT ?? 1) + (sel.cropB ?? 1)) / 2;
     } else if (d.kind === "camMove") {
@@ -859,10 +862,13 @@ window.FRUXA_NLE = {
       if (t.cropMask === "circle") {
         c.beginPath(); c.arc(p.x, p.y, 260 * (p.scale || 1), 0, Math.PI * 2); c.clip();
       } else if (t.cropMask === "box" || t.cropMask === "manual") {
-        const base = 190 * (p.scale || 1);
+        const img = t.item && (t.item.img || (t.item.animFrames && t.item.animFrames[0]));
+        const iw = t.type === "bg" ? 1920 : (t.type === "vid" ? 1280 : Math.min(1080, img && (img.naturalWidth || img.width) || 1080));
+        const ih = t.type === "bg" ? 1080 : (t.type === "vid" ? 720 : (img && (img.naturalHeight || img.height) || iw));
+        const bx = iw * 0.5 * (p.scale || 1), by = ih * 0.5 * (p.scale || 1);
         const l = t.cropL ?? t.cropW ?? 0.8, r = t.cropR ?? t.cropW ?? 0.8;
         const top = t.cropT ?? t.cropH ?? 0.8, bottom = t.cropB ?? t.cropH ?? 0.8;
-        c.beginPath(); c.rect(p.x - base*l, p.y - base*top, base*(l+r), base*(top+bottom)); c.clip();
+        c.beginPath(); c.rect(p.x - bx*l, p.y - by*top, bx*(l+r), by*(top+bottom)); c.clip();
       }
       if (t.type === "txt") {
         c.translate(p.x, p.y); c.scale(p.scale || 1, p.scale || 1);
@@ -904,10 +910,13 @@ window.FRUXA_NLE = {
       }
       c.restore();
       if (idx === this.selIdx && !this.playing && w === 1280 && t.type !== "bg") {
-        const base = 190 * (p.scale || 1);
+        const img = t.item && (t.item.img || (t.item.animFrames && t.item.animFrames[0]));
+        const iw = t.type === "bg" ? 1920 : (t.type === "vid" ? 1280 : Math.min(1080, img && (img.naturalWidth || img.width) || 1080));
+        const ih = t.type === "bg" ? 1080 : (t.type === "vid" ? 720 : (img && (img.naturalHeight || img.height) || iw));
+        const bx = iw * 0.5 * (p.scale || 1), by = ih * 0.5 * (p.scale || 1);
         const l = t.cropL ?? t.cropW ?? 1, r = t.cropR ?? t.cropW ?? 1;
         const top = t.cropT ?? t.cropH ?? 1, bottom = t.cropB ?? t.cropH ?? 1;
-        const left = p.x-base*l, right = p.x+base*r, upper = p.y-base*top, lower = p.y+base*bottom;
+        const left = p.x-bx*l, right = p.x+bx*r, upper = p.y-by*top, lower = p.y+by*bottom;
         c.save();
         c.setLineDash([12, 8]); c.strokeStyle = "#fde047"; c.lineWidth = 4;
         c.strokeRect(left, upper, right-left, lower-upper); c.setLineDash([]);
