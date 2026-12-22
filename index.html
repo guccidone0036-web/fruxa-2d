@@ -393,7 +393,7 @@ function fruxaShowHome(){
 }
 function fruxaShowEditor(){
   document.getElementById("homePage").style.display="none";
-  document.getElementById("editorShell").style.display="block";
+  document.getElementById("editorShell").style.display="contents";
   FRUXA_NLE.renderTracks(); FRUXA_NLE.requestDraw();
 }
 function fruxaCreateProject(){FRUXA_NLE.newProject();fruxaShowEditor();}
