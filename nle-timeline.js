@@ -113,6 +113,7 @@ window.FRUXA_NLE = {
       const db = await this.openDB();
       const tx = db.transaction("drafts", "readwrite");
       tx.objectStore("drafts").put(snap);
+      await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error); });
       if (manual) alert("✅ Project Draft History mein save ho gaya!");
     } catch (e) {}
   },
