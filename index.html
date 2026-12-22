@@ -401,18 +401,23 @@ function fruxaCloseUpscale(){
 }
 async function fruxaUpscaleAddToLayer(){
   const frame=document.getElementById("fruxaUpscaleFrame");
+  const btn=frame.contentDocument?.getElementById("addToLayerBtn");
+  if(btn&&btn.disabled)return;
+  if(btn){btn.disabled=true;btn.querySelector("span:last-child").textContent="Adding...";}
   try{
     const doc=frame.contentDocument||frame.contentWindow.document;
     const canvas=doc.getElementById("processCanvas");
     if(!canvas||!canvas.width||!canvas.height) throw new Error("Pehle image upload karke upscale karein.");
-    const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("Upscaled image export nahi ho payi.")),"image/png"));
+    // WebP keeps transparency and exports much faster/smaller than 8K PNG.
+    const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("Upscaled image export nahi ho payi.")),"image/webp",0.98));
     const label=doc.getElementById("fileName")?.textContent||"Fruxa_Upscaled";
-    const name=(label.split(".").slice(0,-1).join(".")||label).replace(/[^a-zA-Z0-9_-]/g,"_")+"_8K.png";
-    const file=new File([blob],name,{type:"image/png"});
-    await FRUXA_NLE.addImageMedia({files:[file],value:""});
+    const name=(label.split(".").slice(0,-1).join(".")||label).replace(/[^a-zA-Z0-9_-]/g,"_")+"_8K.webp";
+    await FRUXA_NLE.addImageMedia({files:[new File([blob],name,{type:"image/webp"})],value:""});
     fruxaCloseUpscale();
   }catch(e){
     alert(e.message||"Image layer mein add nahi ho payi.");
+  }finally{
+    if(btn){btn.disabled=false;btn.querySelector("span:last-child").textContent="Add to Layer";}
   }
 }
 function switchTab(t){
