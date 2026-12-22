@@ -65,7 +65,7 @@
     }
     const bodyRow=document.createElement("section");
     bodyRow.style.cssText="width:100%;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";
-    bodyRow.innerHTML='<b style="display:block;margin-bottom:8px">Body Parts</b>';
+    bodyRow.innerHTML='<b style="display:block;margin-bottom:8px">Body Parts & Position</b>';
     const bodyBuilder=left.querySelector("#cs_partsPlus")?.parentElement?.parentElement;
     if(bodyBuilder)bodyRow.appendChild(bodyBuilder);
     const transformPanel=$("cs_transformPlus");
@@ -123,16 +123,16 @@
   function draw(rig,frame){
     const c=$("characterStudioPreview");if(!c)return;const x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);x.fillStyle="#0b1224";x.fillRect(0,0,c.width,c.height);
     const t=frame*.12, mode=state.mode||"Normal Idle", walk=/Walk|Run/.test(mode)||state.actions.has("walk"), sit=/Sitting/.test(mode)||state.actions.has("sitting"), talk=/Talk/.test(mode)||state.actions.has("talk");
-    const fast=/Fast/.test(mode), speed=fast?1.8:1, bob=walk?Math.abs(Math.sin(t*speed))*8:sit?3:Math.sin(t*.5)*2;
+    const fast=/Fast/.test(mode), speed=fast?1.8:1, jump=mode==="Jump", kick=mode==="Kick", carry=mode==="Carrying", angry=mode==="Angry", bob=jump?Math.abs(Math.sin(t*2.4))*-42:walk?Math.abs(Math.sin(t*speed))*8:sit?3:Math.sin(t*.5)*2;
     const coords={body:[180,175,92,112],head:[180,85,90,90],eyeL:[161,82,15,10],eyeR:[199,82,15,10],mouth:[180,119,22,12],browL:[161,65,22,7],browR:[199,65,22,7],upperArmL:[119,166,28,65],upperArmR:[241,166,28,65],lowerArmL:[112,225,24,58],lowerArmR:[248,225,24,58],palmL:[110,280,30,28],palmR:[250,280,30,28],upperLegL:[158,286,34,62],upperLegR:[202,286,34,62],lowerLegL:[158,342,30,62],lowerLegR:[202,342,30,62],footL:[150,393,48,22],footR:[202,393,48,22]};
     const order=state.partOrder;
     for(const key of order){const im=rig.parts[key];if(!im)continue;const base=coords[key],tr=rig.transforms[key]||{x:0,y:0,sx:1,sy:1,rot:0};let [cx,cy,w,h]=base;cx+=tr.x||0;cy+=tr.y||0;
       let dx=0,dy=0,rot=(tr.rot||0)*Math.PI/180;
-      if(key.includes("Leg")||key.startsWith("foot")){if(walk)rot+=Math.sin(t*speed+(key.endsWith("L")?0:Math.PI))*(fast?.65:.42);if(sit)rot+=key.endsWith("L")?-.65:.65;}
-      if(key.toLowerCase().includes("arm")||key.startsWith("palm")){if(walk)rot+=Math.sin(t*speed+(key.endsWith("L")?Math.PI:0))*.35;if(talk&&key.toLowerCase().includes("arm"))rot+=Math.sin(t*1.7)*.16;}
+      if(key.includes("Leg")||key.startsWith("foot")){if(walk)rot+=Math.sin(t*speed+(key.endsWith("L")?0:Math.PI))*(fast?.65:.42);if(sit)rot+=key.endsWith("L")?-.65:.65;if(kick&&key==="upperLegR")rot+=Math.sin(t*3)*1.05;if(kick&&key==="lowerLegR")rot-=Math.sin(t*3)*.7;}
+      if(key.toLowerCase().includes("arm")||key.startsWith("palm")){if(walk)rot+=Math.sin(t*speed+(key.endsWith("L")?Math.PI:0))*.35;if(talk&&key.toLowerCase().includes("arm"))rot+=Math.sin(t*1.7)*.16;if(carry)rot+=key.endsWith("L")?-.75:-.75;if(angry)rot+=key.endsWith("L")?-.12:.12;}
       if(key==="mouth"&&talk){h*=.5+Math.abs(Math.sin(t*2.4))*1.6;}
       if((key==="eyeL"||key==="eyeR")&&state.activePreset.Eyes){if(/blink|wink|squint/.test(state.activePreset.Eyes)&&Math.sin(t*4)>.72)h*=.12;}
-      if(key.startsWith("brow")&&state.activePreset.Eyebrows){if(/raise|surpris/.test(state.activePreset.Eyebrows))dy=-5;if(/lower|angry|frown/.test(state.activePreset.Eyebrows))dy=5;}
+      if(key.startsWith("brow")&&angry)dy=5;if(key.startsWith("brow")&&state.activePreset.Eyebrows){if(/raise|surpris/.test(state.activePreset.Eyebrows))dy=-5;if(/lower|angry|frown/.test(state.activePreset.Eyebrows))dy=5;}
       if(state.manual.legs&&key.includes("Leg"))rot+=Math.sin(t*2)*.35;if(state.manual.arms&&key.toLowerCase().includes("arm"))rot+=Math.sin(t*2)*.4;if(state.manual.mouth&&key==="mouth")h*=.5+Math.abs(Math.sin(t*3))*1.5;if(state.manual.eyes&&key.startsWith("eye")&&Math.sin(t*3)>.6)h*=.1;if(state.manual.brows&&key.startsWith("brow"))dy=-6;
       x.save();x.translate(cx,cy+bob+dy);x.rotate(rot);x.scale(tr.sx||1,tr.sy||1);x.drawImage(im,-w/2,-h/2,w,h);if(key===state.selectedPart){x.save();x.strokeStyle="#22d3ee";x.lineWidth=3/Math.max(tr.sx||1,0.2);x.setLineDash([7,4]);x.strokeRect(-w/2-3,-h/2-3,w+6,h+6);x.setLineDash([]);x.restore();}x.restore();
     }
