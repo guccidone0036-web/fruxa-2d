@@ -452,10 +452,10 @@ window.FRUXA_NLE = {
       if (cropOpen) {
         const clampStage = (v, max) => Math.max(0, Math.min(max, v));
         const handles = [
-          ["cropLeft", clampStage(left, 1920), clampStage(sel.y, 1080)],
-          ["cropRight", clampStage(right, 1920), clampStage(sel.y, 1080)],
-          ["cropTop", clampStage(sel.x, 1920), clampStage(top, 1080)],
-          ["cropBottom", clampStage(sel.x, 1920), clampStage(bottom, 1080)]
+          ["cropTopLeft", clampStage(left, 1920), clampStage(top, 1080)],
+          ["cropTopRight", clampStage(right, 1920), clampStage(top, 1080)],
+          ["cropBottomLeft", clampStage(left, 1920), clampStage(bottom, 1080)],
+          ["cropBottomRight", clampStage(right, 1920), clampStage(bottom, 1080)]
         ];
         for (const [kind, hx, hy] of handles) if (Math.hypot(sx-hx, sy-hy) < 115) {
           this.dragInfo = { kind, sx, sy, baseX, baseY }; return;
@@ -502,14 +502,16 @@ window.FRUXA_NLE = {
       sel.scale = Math.max(0.08, Math.min(6.0, +dist.toFixed(2)));
       const sl = document.getElementById("sizeSl");
       if (sl) sl.value = Math.min(4, sel.scale);
-    } else if (d.kind === "cropLeft" || d.kind === "cropRight" || d.kind === "cropTop" || d.kind === "cropBottom") {
+    } else if (d.kind === "cropTopLeft" || d.kind === "cropTopRight" || d.kind === "cropBottomLeft" || d.kind === "cropBottomRight") {
       const bx = d.baseX, by = d.baseY;
       sel.cropMask = "manual";
-      const maxCrop = 20;
-      if (d.kind === "cropLeft") sel.cropL = Math.max(0.001, Math.min(maxCrop, +((sel.x - sx) / bx).toFixed(3)));
-      if (d.kind === "cropRight") sel.cropR = Math.max(0.001, Math.min(maxCrop, +((sx - sel.x) / bx).toFixed(3)));
-      if (d.kind === "cropTop") sel.cropT = Math.max(0.001, Math.min(maxCrop, +((sel.y - sy) / by).toFixed(3)));
-      if (d.kind === "cropBottom") sel.cropB = Math.max(0.001, Math.min(maxCrop, +((sy - sel.y) / by).toFixed(3)));
+      // Corner handles independently control the two adjoining crop edges.
+      // Keep a very large range so users can crop deeply or uncrop well beyond the original bounds.
+      const maxCrop = 1000;
+      if (d.kind === "cropTopLeft" || d.kind === "cropBottomLeft") sel.cropL = Math.max(0.001, Math.min(maxCrop, +((sel.x - sx) / bx).toFixed(3)));
+      if (d.kind === "cropTopRight" || d.kind === "cropBottomRight") sel.cropR = Math.max(0.001, Math.min(maxCrop, +((sx - sel.x) / bx).toFixed(3)));
+      if (d.kind === "cropTopLeft" || d.kind === "cropTopRight") sel.cropT = Math.max(0.001, Math.min(maxCrop, +((sel.y - sy) / by).toFixed(3)));
+      if (d.kind === "cropBottomLeft" || d.kind === "cropBottomRight") sel.cropB = Math.max(0.001, Math.min(maxCrop, +((sy - sel.y) / by).toFixed(3)));
       sel.cropW = ((sel.cropL ?? 1) + (sel.cropR ?? 1)) / 2;
       sel.cropH = ((sel.cropT ?? 1) + (sel.cropB ?? 1)) / 2;
     } else if (d.kind === "camMove") {
@@ -927,10 +929,10 @@ window.FRUXA_NLE = {
         c.fillStyle = "#fde047";
         const clampStage = (v, max) => Math.max(0, Math.min(max, v));
         const handles = [
-          [clampStage(left,1920),clampStage(p.y,1080),"↔"],
-          [clampStage(right,1920),clampStage(p.y,1080),"↔"],
-          [clampStage(p.x,1920),clampStage(upper,1080),"↕"],
-          [clampStage(p.x,1920),clampStage(lower,1080),"↕"]
+          [clampStage(left,1920),clampStage(upper,1080),"↖"],
+          [clampStage(right,1920),clampStage(upper,1080),"↗"],
+          [clampStage(left,1920),clampStage(lower,1080),"↙"],
+          [clampStage(right,1920),clampStage(lower,1080),"↘"]
         ];
         handles.forEach(([hx,hy])=>{c.beginPath();c.arc(hx,hy,22,0,Math.PI*2);c.fill();});
         c.fillStyle = "#020617"; c.font = "bold 22px system-ui"; c.textAlign = "center"; c.textBaseline = "middle";
