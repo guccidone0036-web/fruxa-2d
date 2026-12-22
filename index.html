@@ -55,10 +55,14 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
     <button class="home-create" onclick="fruxaCreateProject()">＋ Create New Project</button>
     <div class="home-section"><span>Recent Projects</span><button class="home-open" onclick="fruxaLoadHomeDrafts()">Refresh</button></div>
     <div id="homeDraftList"><div class="home-empty">Projects load ho rahe hain...</div></div>
-    <div class="home-section" style="margin-top:22px"><span>🗑️ Restore Projects</span><button class="home-open" onclick="fruxaLoadHomeDrafts()">Refresh</button></div>
-    <div id="homeTrashList"><div class="home-empty">Deleted projects yahan dikhenge.</div></div>
+    <button class="home-open" style="display:flex;align-items:center;gap:9px;margin-top:22px;padding:12px 16px;font-size:14px" onclick="fruxaOpenDeletedProjects()">🗑️ Deleted Projects</button>
   </div>
 </div>
+<div id="deletedProjectsModal" class="ov" style="display:none;z-index:100002" onclick="if(event.target===this)this.style.display='none'"><div class="md">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="color:#f87171">🗑️ Deleted Projects</b><button class="btn btn-red" onclick="deletedProjectsModal.style.display='none'">✕</button></div>
+  <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">Projects 24 ghante tak yahan rahenge. Is dauran Restore kar sakte hain.</div>
+  <div id="homeTrashList"><div class="home-empty">Deleted projects yahan dikhenge.</div></div>
+</div></div>
 <div id="editorShell" style="display:none">
 <div id="flaStudioTab" class="ov" style="display:none;z-index:100001"><div class="md" style="text-align:center">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -400,6 +404,7 @@ async function fruxaOpenDraft(id){
   try{await FRUXA_NLE.restoreById(id);fruxaShowEditor();}
   catch(e){alert("Draft open nahi ho paya. Dobara try karein.");}
 }
+function fruxaOpenDeletedProjects(){document.getElementById("deletedProjectsModal").style.display="grid";fruxaLoadHomeDrafts();}
 async function fruxaHomeTrashAction(id,action){
   const db=await FRUXA_NLE.openDB();
   const d=await new Promise(resolve=>{const r=db.transaction("drafts","readonly").objectStore("drafts").get(id);r.onsuccess=()=>resolve(r.result);});
