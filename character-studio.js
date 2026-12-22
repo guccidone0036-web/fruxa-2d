@@ -89,7 +89,7 @@
   const modes=["Idle","Talk","Sitting","Sitting + Talk","Walk","Talk + Walk","Normal Run","Fast Run","Jump","Kick","Carrying","Angry"];
   function renderPresets(){
     const host=$("cs_presetsPlus");if(!host)return;
-    host.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:7px">'+modes.map(v=>'<button class="btn '+(state.mode===v?"btn-grn":"")+'" style="min-height:38px" onclick="FRUXA_CHARACTER_STUDIO.setMode(\\''+v+'\\')">'+v+'</button>').join("")+'</div>';
+    host.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:7px">'+modes.map(v=>'<button class="btn '+(state.mode===v?"btn-grn":"")+'" style="min-height:38px" onclick="FRUXA_CHARACTER_STUDIO.setMode(\''+v+'\')">'+v+'</button>').join("")+'</div>';
   }
   function playPreset(cat,v){state.activePreset[cat]=v;renderPresets();preview();}
   function stopPreset(cat){delete state.activePreset[cat];renderPresets();preview();}
