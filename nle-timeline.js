@@ -505,7 +505,7 @@ window.FRUXA_NLE = {
           return;
         }
       }
-      const hw = base * (sel.cropW || 1), hh = base * (sel.cropH || 1);
+      const hw = baseX * (sel.cropW || 1), hh = baseY * (sel.cropH || 1);
       if (!cropOpen && Math.hypot(sx - (sel.x + hw), sy - (sel.y + hh)) < 100) {
         this.dragInfo = { kind: "layerResize", sx, sy, ox: sel.x, oy: sel.y, origScale: sel.scale || 1 };
         return;
