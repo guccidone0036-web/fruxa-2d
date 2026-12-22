@@ -63,6 +63,14 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
   <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">Projects 24 ghante tak yahan rahenge. Is dauran Restore kar sakte hain.</div>
   <div id="homeTrashList"><div class="home-empty">Deleted projects yahan dikhenge.</div></div>
 </div></div>
+<div id="confirmDeleteProjectModal" class="ov" style="display:none;z-index:100003" onclick="if(event.target===this)fruxaCancelDeleteProject()"><div class="md" style="max-width:360px;text-align:center">
+  <b style="color:#f87171;font-size:15px">Delete Project?</b>
+  <div style="font-size:12px;color:#cbd5e1;margin:12px 0 18px">Kya aap sach mein is project ko delete karna chahte hain? Aap ise 24 ghante ke andar restore kar sakte hain.</div>
+  <div style="display:flex;justify-content:center;gap:10px">
+    <button class="btn" onclick="fruxaCancelDeleteProject()">Cancel</button>
+    <button class="btn btn-red" onclick="fruxaConfirmDeleteProject()">Delete</button>
+  </div>
+</div></div>
 <div id="editorShell" style="display:none">
 <div id="flaStudioTab" class="ov" style="display:none;z-index:100001"><div class="md" style="text-align:center">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -405,6 +413,11 @@ async function fruxaOpenDraft(id){
   catch(e){alert("Draft open nahi ho paya. Dobara try karein.");}
 }
 function fruxaOpenDeletedProjects(){document.getElementById("deletedProjectsModal").style.display="grid";fruxaLoadHomeDrafts();}
+let fruxaPendingDeleteProjectId=null;
+function fruxaAskDeleteProject(id){fruxaPendingDeleteProjectId=id;document.getElementById("confirmDeleteProjectModal").style.display="grid";}
+function fruxaCancelDeleteProject(){fruxaPendingDeleteProjectId=null;document.getElementById("confirmDeleteProjectModal").style.display="none";}
+async function fruxaConfirmDeleteProject(){const id=fruxaPendingDeleteProjectId;if(!id)return;fruxaCancelDeleteProject();await fruxaHomeTrashAction(id,"delete");}
+
 async function fruxaHomeTrashAction(id,action){
   const db=await FRUXA_NLE.openDB();
   const d=await new Promise(resolve=>{const r=db.transaction("drafts","readonly").objectStore("drafts").get(id);r.onsuccess=()=>resolve(r.result);});
@@ -426,7 +439,7 @@ async function fruxaLoadHomeDrafts(){
       const title=(d.name||("Project "+d.id)).replace(/[&<>"]/g,"");
       const id=String(d.id).replace(/[^a-zA-Z0-9_-]/g,"");
       return '<div class="home-project"><img class="home-thumb" src="'+(d.thumb||"")+'"><div class="home-project-info"><b>'+title+'</b><small>'+(d.deletedAt?'Deleted · Restore within 1 day':'Draft · '+(d.dateStr||'Saved project'))+'</small></div>'+
-      (d.deletedAt?'<button class="home-open" onclick="fruxaHomeTrashAction(\''+id+'\',\'restore\')">Restore</button>':'<button class="home-open" onclick="fruxaOpenDraft(\''+id+'\')">Open</button><button class="home-open" style="background:#7f1d1d" onclick="fruxaHomeTrashAction(\''+id+'\',\'delete\')">Delete</button>')+'</div>';
+      (d.deletedAt?'<button class="home-open" onclick="fruxaHomeTrashAction(\''+id+'\',\'restore\')">Restore</button>':'<button class="home-open" onclick="fruxaOpenDraft(\''+id+'\')">Open</button><button class="home-open" style="background:#7f1d1d" onclick="fruxaAskDeleteProject(\''+id+'\')">Delete</button>')+'</div>';
     };
     box.innerHTML=active.length?active.map(render).join(""):'<div class="home-empty">Abhi koi project nahi hai. Create New Project dabakar shuru karein.</div>';
     if(trash)trash.innerHTML=removed.length?removed.map(render).join(""):'<div class="home-empty">Koi deleted project nahi hai.</div>';
