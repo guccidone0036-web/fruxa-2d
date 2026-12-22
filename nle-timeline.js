@@ -458,7 +458,14 @@ window.FRUXA_NLE = {
           ["cropBottomRight", clampStage(right, 1920), clampStage(bottom, 1080)]
         ];
         for (const [kind, hx, hy] of handles) if (Math.hypot(sx-hx, sy-hy) < 115) {
-          this.dragInfo = { kind, sx, sy, baseX, baseY }; return;
+          this.dragInfo = { kind, sx, sy, baseX, baseY };
+          // Keep crop dragging active even after the pointer leaves the stage canvas.
+          this._cropOutsideMove = ev => {
+            if (!cvs.contains(ev.target)) this.stageMove(ev);
+          };
+          window.addEventListener("mousemove", this._cropOutsideMove);
+          window.addEventListener("touchmove", this._cropOutsideMove, { passive: false });
+          return;
         }
       }
       const hw = base * (sel.cropW || 1), hh = base * (sel.cropH || 1);
@@ -507,7 +514,7 @@ window.FRUXA_NLE = {
       sel.cropMask = "manual";
       // Corner handles independently control the two adjoining crop edges.
       // Keep a very large range so users can crop deeply or uncrop well beyond the original bounds.
-      const maxCrop = 1000;
+      const maxCrop = 1000000;
       if (d.kind === "cropTopLeft" || d.kind === "cropBottomLeft") sel.cropL = Math.max(0.001, Math.min(maxCrop, +((sel.x - sx) / bx).toFixed(3)));
       if (d.kind === "cropTopRight" || d.kind === "cropBottomRight") sel.cropR = Math.max(0.001, Math.min(maxCrop, +((sx - sel.x) / bx).toFixed(3)));
       if (d.kind === "cropTopLeft" || d.kind === "cropTopRight") sel.cropT = Math.max(0.001, Math.min(maxCrop, +((sel.y - sy) / by).toFixed(3)));
@@ -528,6 +535,11 @@ window.FRUXA_NLE = {
     this.requestDraw();
   },
   stageUp: function () {
+    if (this._cropOutsideMove) {
+      window.removeEventListener("mousemove", this._cropOutsideMove);
+      window.removeEventListener("touchmove", this._cropOutsideMove);
+      this._cropOutsideMove = null;
+    }
     if (this.dragInfo) {
       this.dragInfo = null;
       this.queueSave();
