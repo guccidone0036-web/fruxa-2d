@@ -49,7 +49,12 @@ window.FRUXA_NLE = {
   },
   queueSave: function () {
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => this.saveDraft(false), 3000);
+    this.saveTimer = setTimeout(() => this.saveDraft(false), 450);
+  },
+  flushSave: function () {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    return this.saveDraft(false);
   },
   openDB: function () {
     return new Promise((res, rej) => {
@@ -74,7 +79,6 @@ window.FRUXA_NLE = {
   },
   saveDraft: async function (manual) {
     try {
-      if (!this.tracks.length) return;
       const cvs = document.getElementById("stage");
       let thumb = "";
       if (cvs) {
@@ -87,6 +91,7 @@ window.FRUXA_NLE = {
         updated: Date.now(),
         dateStr: new Date().toLocaleString([], { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }),
         totalSec: this.totalSec,
+        curSec: this.curSec,
         thumb,
         tracks: this.tracks.map(t => ({
           id: t.id, type: t.type, label: t.label, start: t.start, dur: t.dur,
@@ -137,6 +142,7 @@ window.FRUXA_NLE = {
       return { ...t, item };
     });
     this.selIdx = -1;
+    this.curSec = Math.max(0, Math.min(this.totalSec || d.totalSec || 12, Number(d.curSec) || 0));
     this.syncTimelineEnd();
     this.renderTracks();
     this.requestDraw();
@@ -1006,10 +1012,17 @@ window.FRUXA_NLE = {
   }
 };
 window.addEventListener("visibilitychange", () => {
+  if (document.hidden && window.FRUXA_NLE) FRUXA_NLE.flushSave();
   if (!document.hidden && window.FRUXA_NLE) {
     FRUXA_NLE.seek(FRUXA_NLE.curSec, false);
     setTimeout(() => FRUXA_NLE.requestDraw(), 120);
   }
+});
+window.addEventListener("pagehide", () => {
+  if (window.FRUXA_NLE) FRUXA_NLE.flushSave();
+});
+window.addEventListener("beforeunload", () => {
+  if (window.FRUXA_NLE) FRUXA_NLE.flushSave();
 });
 window.addEventListener("focus", () => {
   if (window.FRUXA_NLE) FRUXA_NLE.requestDraw();
