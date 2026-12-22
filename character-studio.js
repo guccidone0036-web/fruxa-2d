@@ -45,7 +45,6 @@
     grid.style.alignItems="stretch";
     grid.style.gap="12px";
     grid.style.overflow="visible";
-    const left=grid.firstElementChild;
     const right=grid.lastElementChild;
     const canvas=$("characterStudioPreview");
     const addButton=right&&right.querySelector('button[onclick*="addToLayer"]');
@@ -78,7 +77,7 @@
     stage.appendChild(animationRow);
     const manualRow=document.createElement("section");
     manualRow.style.cssText="width:100%;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";
-    manualRow.innerHTML='<b style="display:block;margin-bottom:8px">Manually Animations</b><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\\'arms\\',\\'swing\\')">Arm swing</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\\'legs\\',\\'step\\')">Leg step</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\\'mouth\\',\\'talk\\')">Mouth move</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\\'eyes\\',\\'blink\\')">Blink</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\\'brows\\',\\'raise\\')">Eyebrow raise</button><button class="btn btn-red" onclick="FRUXA_CHARACTER_STUDIO.manualClear()">Clear manual</button></div><small style="display:block;color:#94a3b8;margin-top:6px">Manual controls add independent part movement to preview.</small>';
+    manualRow.innerHTML='<b style="display:block;margin-bottom:8px">Manually Animations</b><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'arms\',\'swing\')">Arm swing</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'legs\',\'step\')">Leg step</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'mouth\',\'talk\')">Mouth move</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'eyes\',\'blink\')">Blink</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'brows\',\'raise\')">Eyebrow raise</button><button class="btn btn-red" onclick="FRUXA_CHARACTER_STUDIO.manualClear()">Clear manual</button></div><small style="display:block;color:#94a3b8;margin-top:6px">Manual controls add independent part movement to preview.</small>';
     stage.appendChild(manualRow);
     grid.insertBefore(stage,right);
     if(left)left.style.width="100%";
