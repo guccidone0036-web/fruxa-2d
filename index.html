@@ -55,6 +55,8 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
     <button class="home-create" onclick="fruxaCreateProject()">＋ Create New Project</button>
     <div class="home-section"><span>Recent Projects</span><button class="home-open" onclick="fruxaLoadHomeDrafts()">Refresh</button></div>
     <div id="homeDraftList"><div class="home-empty">Projects load ho rahe hain...</div></div>
+    <div class="home-section" style="margin-top:22px"><span>🗑️ Restore Projects</span><button class="home-open" onclick="fruxaLoadHomeDrafts()">Refresh</button></div>
+    <div id="homeTrashList"><div class="home-empty">Deleted projects yahan dikhenge.</div></div>
   </div>
 </div>
 <div id="editorShell" style="display:none">
@@ -398,18 +400,32 @@ async function fruxaOpenDraft(id){
   try{await FRUXA_NLE.restoreById(id);fruxaShowEditor();}
   catch(e){alert("Draft open nahi ho paya. Dobara try karein.");}
 }
+async function fruxaHomeTrashAction(id,action){
+  const db=await FRUXA_NLE.openDB();
+  const d=await new Promise(resolve=>{const r=db.transaction("drafts","readonly").objectStore("drafts").get(id);r.onsuccess=()=>resolve(r.result);});
+  if(!d)return;
+  if(action==="restore"){delete d.deletedAt;}else{d.deletedAt=Date.now();}
+  await new Promise((resolve,reject)=>{const tx=db.transaction("drafts","readwrite");tx.objectStore("drafts").put(d);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  fruxaLoadHomeDrafts();
+}
 async function fruxaLoadHomeDrafts(){
-  const box=document.getElementById("homeDraftList");if(!box)return;
+  const box=document.getElementById("homeDraftList"),trash=document.getElementById("homeTrashList");if(!box)return;
   try{
     const db=await FRUXA_NLE.openDB();
     const all=await new Promise((resolve,reject)=>{const r=db.transaction("drafts","readonly").objectStore("drafts").getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);});
-    all.sort((a,b)=>(b.updated||0)-(a.updated||0));
-    box.innerHTML=all.length?all.map((d,i)=>{
-      const title=d.name||("Project "+(all.length-i));
-      const safeId=String(d.id).replace(/[^a-zA-Z0-9_-]/g,"");
-      return '<div class="home-project"><img class="home-thumb" src="'+(d.thumb||"")+'"><div class="home-project-info"><b>'+title.replace(/[&<>"]/g,"")+'</b><small>Draft · '+(d.dateStr||"Saved project")+'</small></div><button class="home-open" onclick="fruxaOpenDraft(\''+safeId+'\')">Open</button></div>';
-    }).join(""):'<div class="home-empty">Abhi koi project nahi hai. Create New Project dabakar shuru karein.</div>';
-  }catch(e){box.innerHTML='<div class="home-empty">Drafts load nahi ho paaye.</div>';}
+    const now=Date.now(),expired=all.filter(d=>d.deletedAt&&now-d.deletedAt>=86400000);
+    if(expired.length)await new Promise((resolve,reject)=>{const tx=db.transaction("drafts","readwrite"),s=tx.objectStore("drafts");expired.forEach(d=>s.delete(d.id));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+    const active=all.filter(d=>!d.deletedAt).sort((a,b)=>(b.updated||0)-(a.updated||0));
+    const removed=all.filter(d=>d.deletedAt&&now-d.deletedAt<86400000).sort((a,b)=>b.deletedAt-a.deletedAt);
+    const render=d=>{
+      const title=(d.name||("Project "+d.id)).replace(/[&<>"]/g,"");
+      const id=String(d.id).replace(/[^a-zA-Z0-9_-]/g,"");
+      return '<div class="home-project"><img class="home-thumb" src="'+(d.thumb||"")+'"><div class="home-project-info"><b>'+title+'</b><small>'+(d.deletedAt?'Deleted · Restore within 1 day':'Draft · '+(d.dateStr||'Saved project'))+'</small></div>'+
+      (d.deletedAt?'<button class="home-open" onclick="fruxaHomeTrashAction(\''+id+'\',\'restore\')">Restore</button>':'<button class="home-open" onclick="fruxaOpenDraft(\''+id+'\')">Open</button><button class="home-open" style="background:#7f1d1d" onclick="fruxaHomeTrashAction(\''+id+'\',\'delete\')">Delete</button>')+'</div>';
+    };
+    box.innerHTML=active.length?active.map(render).join(""):'<div class="home-empty">Abhi koi project nahi hai. Create New Project dabakar shuru karein.</div>';
+    if(trash)trash.innerHTML=removed.length?removed.map(render).join(""):'<div class="home-empty">Koi deleted project nahi hai.</div>';
+  }catch(e){box.innerHTML='<div class="home-empty">Projects load nahi ho paaye.</div>';}
 }
 
 FRUXA_2D_AUTH.init();
