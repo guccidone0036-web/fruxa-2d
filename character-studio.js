@@ -181,13 +181,13 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
   function save(){
     const name=(($("cs_name")&&$("cs_name").value)||"My Character").trim();
     if(!PARTS.some(([p])=>state.parts[p]))return alert("Pehle character ke parts upload karein.");
-    const ch={id:"cs_"+Date.now(),name,parts:{...state.parts},transforms:JSON.parse(JSON.stringify(state.transforms)),order:[...state.partOrder]};
+    const ch={id:"cs_"+Date.now(),name,parts:{...state.parts},transforms:JSON.parse(JSON.stringify(state.transforms)),bones:{...state.bones},order:[...state.partOrder]};
     state.characters.push(ch);state.selected=ch.id;persist();render();preview();
   }
-  function select(id){const ch=state.characters.find(v=>v.id===id);if(!ch)return;state.selected=id;state.parts={...ch.parts};state.transforms=ch.transforms||defaults();state.partOrder=ch.order||[...state.partOrder];state.selectedPart="head";render();preview();}
+  function select(id){const ch=state.characters.find(v=>v.id===id);if(!ch)return;state.selected=id;state.parts={...ch.parts};state.transforms=ch.transforms||defaults();state.bones={...(ch.bones||state.bones)};state.partOrder=ch.order||[...state.partOrder];state.selectedPart="head";render();preview();}
   function setAction(a,on){if(on)state.actions.add(a);else state.actions.delete(a);if(!state.actions.size)state.actions.add("idle");if(a!=="idle"&&on)state.actions.delete("idle");render();preview();}
   function imgFrom(src){return new Promise(resolve=>{if(!src)return resolve(null);const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=src;});}
-  async function makeRig(ch){const parts={};for(const [p] of PARTS)parts[p]=await imgFrom(ch.parts[p]);delete parts.eyeR;delete parts.browR;const transforms=JSON.parse(JSON.stringify(ch.transforms||state.transforms||{}));delete transforms.eyeR;delete transforms.browR;return {parts,transforms,order:(ch.order||state.partOrder).filter(k=>k!=="eyeR"&&k!=="browR")};}
+  async function makeRig(ch){const parts={};for(const [p] of PARTS)parts[p]=await imgFrom(ch.parts[p]);delete parts.eyeR;delete parts.browR;const transforms=JSON.parse(JSON.stringify(ch.transforms||state.transforms||{}));delete transforms.eyeR;delete transforms.browR;return {parts,transforms,bones:{...(ch.bones||state.bones)},order:(ch.order||state.partOrder).filter(k=>k!=="eyeR"&&k!=="browR")};}
   function draw(rig,frame){
     const c=$("characterStudioPreview");if(!c)return;const x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);x.fillStyle="#0b1224";x.fillRect(0,0,c.width,c.height);x.save();const cameraZoom=state.previewZoom||1;x.translate(c.width/2,c.height/2);x.scale(cameraZoom,cameraZoom);x.translate(-c.width/2,-c.height/2);
     const t=frame*.12, mode=state.mode||"Normal Idle", walk=/Walk|Run/.test(mode)||state.actions.has("walk"), sit=/Sitting/.test(mode)||state.actions.has("sitting"), talk=/Talk/.test(mode)||state.actions.has("talk");
@@ -211,7 +211,7 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
     const ch=state.characters.find(v=>v.id===state.selected)||{id:"temp_"+Date.now(),name:(($("cs_name")&&$("cs_name").value)||"Character"),parts:{...state.parts},transforms:JSON.parse(JSON.stringify(state.transforms))};
     if(!PARTS.some(([p])=>ch.parts[p]))return alert("Pehle character ke parts upload/save karein.");
     const rig=await makeRig(ch),n=window.FRUXA_NLE;if(!n||!Array.isArray(n.tracks))return alert("Fruxa timeline abhi ready nahi hai.");
-    state.history.unshift({name:ch.name,parts:{...ch.parts},transforms:JSON.parse(JSON.stringify(ch.transforms||state.transforms)),order:[...(ch.order||state.partOrder)]});state.history=state.history.slice(0,100);persist();render();
+    state.history.unshift({name:ch.name,parts:{...ch.parts},transforms:JSON.parse(JSON.stringify(ch.transforms||state.transforms)),bones:{...(ch.bones||state.bones)},order:[...(ch.order||state.partOrder)]});state.history=state.history.slice(0,100);persist();render();
     n.tracks.push({id:"cs_layer_"+Date.now(),type:"char",label:"🧍 "+ch.name,item:{name:ch.name,rig,action:state.actions.has("talk")?"talk":state.actions.has("walk")?"walk":"idle",frames:240},start:+(n.curSec||0).toFixed(1),dur:10,x:960,y:540,scale:1,rot:0,flipX:1,chroma:"none",blend:"source-over",animIn:"none",animLoop:"none",animOut:"none",cropMask:"none",cropW:1,cropH:1,speed:1,pingPong:false,fxBright:100,fxCont:100,fxSat:100,fxBlur:0,opacity:1,keyframes:{}});
     n.selIdx=n.tracks.length-1;n.syncTimelineEnd();n.queueSave();n.renderTracks();n.requestDraw();close();
   }
@@ -224,7 +224,7 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
       c.save();c.globalAlpha=opacity==null?1:opacity;c.translate(x,y+(walk?Math.abs(Math.sin(t))*8:0));c.rotate((rotDeg||0)*Math.PI/180);c.scale(scale||1,scale||1);
       const order=(rig.order||["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","browL","mouth"]).filter(k=>parts[k]&&k!=="eyeR"&&k!=="browR");
       for(const k of order){const im=parts[k]||parts[aliases[k]];if(!im)continue;const b=coords[k]||({armL:[-42,-14,28,65],armR:[42,-14,28,65],legL:[-22,105,34,75],legR:[22,105,34,75]}[k]);if(!b)continue;
-        const q=tr[k]||{},w=b[2]*(q.sx||1),h=b[3]*(q.sy||1);let a=(q.rot||0)*Math.PI/180;if(walk&&(k.includes("Leg")||k.startsWith("foot")))a+=Math.sin(t+(k.endsWith("L")?0:Math.PI))*.42;if(walk&&(k.toLowerCase().includes("arm")||k.startsWith("palm")))a+=Math.sin(t+(k.endsWith("L")?Math.PI:0))*.3;if(talk&&k==="mouth")h*=.5+Math.abs(Math.sin(t*2.4))*1.5;
+        const q=tr[k]||{},w=b[2]*(q.sx||1),h=b[3]*(q.sy||1);let a=((q.rot||0)+(rig.bones&&rig.bones[k]||0))*Math.PI/180;if(walk&&(k.includes("Leg")||k.startsWith("foot")))a+=Math.sin(t+(k.endsWith("L")?0:Math.PI))*.42;if(walk&&(k.toLowerCase().includes("arm")||k.startsWith("palm")))a+=Math.sin(t+(k.endsWith("L")?Math.PI:0))*.3;if(talk&&k==="mouth")h*=.5+Math.abs(Math.sin(t*2.4))*1.5;
         c.save();c.translate(b[0]+(q.x||0),b[1]+(q.y||0));c.rotate(a);c.scale(q.sx||1,q.sy||1);c.drawImage(im,-b[2]/2,-b[3]/2,b[2],b[3]);c.restore();
       }c.restore();
     };
