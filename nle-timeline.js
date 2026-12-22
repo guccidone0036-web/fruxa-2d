@@ -1049,15 +1049,17 @@ window.FRUXA_NLE = {
     e.preventDefault();
     e.stopPropagation();
     this.selectLayer(index);
-    const rect = e.currentTarget.getBoundingClientRect();
-    const edge = Math.min(22, Math.max(10, rect.width * 0.18));
+    const liveEl = document.querySelector('.clip-bar[data-layer-index="' + index + '"]');
+    if (!liveEl) return;
+    const rect = liveEl.getBoundingClientRect();
+    const edge = Math.min(18, Math.max(8, rect.width * 0.12));
     const localX = e.clientX - rect.left;
     const mode = localX <= edge ? "left" : (localX >= rect.width - edge ? "right" : "move");
     this._clipPointer = { index, mode, pointerId: e.pointerId, startX: e.clientX,
       originalStart: t.start || 0, originalDur: t.dur || 0,
       trackWidth: document.getElementById("nleTracks").getBoundingClientRect().width };
-    if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
-    e.currentTarget.style.touchAction = "none";
+    if (liveEl.setPointerCapture) liveEl.setPointerCapture(e.pointerId);
+    liveEl.style.touchAction = "none";
   },
   clipPointerMove: function (e) {
     const d = this._clipPointer;
@@ -1103,7 +1105,7 @@ window.FRUXA_NLE = {
         return `<span style="position:absolute;left:${kp}%;top:-6px;color:#ef4444;font-size:12px;z-index:4;pointer-events:none">◆</span>`;
       }).join("");
       html += `<div style="height:26px;position:relative;margin-bottom:5px">${kDots}
-              <div class="clip-bar" onpointerdown="FRUXA_NLE.clipPointerDown(event,${i})" onpointermove="FRUXA_NLE.clipPointerMove(event)" onpointerup="FRUXA_NLE.clipPointerUp(event)" onpointercancel="FRUXA_NLE.clipPointerUp(event)" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 12px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:grab;z-index:2;box-sizing:border-box;touch-action:none;user-select:none">
+              <div class="clip-bar" data-layer-index="${i}" onpointerdown="FRUXA_NLE.clipPointerDown(event,${i})" onpointermove="FRUXA_NLE.clipPointerMove(event)" onpointerup="FRUXA_NLE.clipPointerUp(event)" onpointercancel="FRUXA_NLE.clipPointerUp(event)" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 12px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:grab;z-index:2;box-sizing:border-box;touch-action:none;user-select:none">
           <span style="position:absolute;left:0;top:0;bottom:0;width:22px;background:rgba(255,255,255,.2);cursor:ew-resize"></span>
           ${t.label}
           <span style="position:absolute;right:0;top:0;bottom:0;width:22px;background:rgba(255,255,255,.2);cursor:ew-resize"></span>
