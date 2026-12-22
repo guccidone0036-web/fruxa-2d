@@ -182,7 +182,9 @@ window.FRUXA_FLA = {
         };
 
         this.pendingChar = { id: "fla_" + Date.now() + Math.random(), name: cleanName, img: thumbImg, liveFla: livePlayer, animFrames: new Array(), frames: Math.max(60, animLen) };
-        this.setLoaderUi(100, `✅ "${cleanName}" (${animLen} frames) Ready!`, true);
+        this.setLoaderUi(100, `✅ "${cleanName}" (${animLen} frames) Added to layer!`, false);
+        this.confirmAddToLayer();
+        continue;
 
         const pCvs = document.getElementById("flaPrevCvs");
         if (pCvs) {
