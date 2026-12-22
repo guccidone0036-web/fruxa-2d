@@ -180,7 +180,8 @@ window.FRUXA_FLA_PARSER = {
       flushSeg();
     });
 
-    const keyPt = (p) => `${Math.round(p.x * 2)},${Math.round(p.y * 2)}`;
+    const samePoint = (a, b) => Math.abs(a.x - b.x) <= 0.75 && Math.abs(a.y - b.y) <= 0.75;
+    const reversed = seg => seg.slice().reverse();
     Object.keys(fillSegs).forEach(fId => {
       const fDef = fills[fId];
       if (!fDef || fDef === "rgba(0,0,0,0)") return;
@@ -193,11 +194,22 @@ window.FRUXA_FLA_PARSER = {
         let chain = segs[s].slice(), moved = true;
         while (moved) {
           moved = false;
-          const tailKey = keyPt(chain[chain.length - 1]);
+          const tail = chain[chain.length - 1];
           for (let j = 0; j < segs.length; j++) {
             if (used[j]) continue;
-            if (keyPt(segs[j][0]) === tailKey) {
-              used[j] = 1; chain.push(...segs[j].slice(1)); moved = true; break;
+            const candidate = segs[j];
+            if (samePoint(candidate[0], tail)) {
+              used[j] = 1;
+              chain.push(...candidate.slice(1));
+              moved = true;
+              break;
+            }
+            if (samePoint(candidate[candidate.length - 1], tail)) {
+              used[j] = 1;
+              const rev = reversed(candidate);
+              chain.push(...rev.slice(1));
+              moved = true;
+              break;
             }
           }
         }
