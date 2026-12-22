@@ -7,12 +7,12 @@
     ["upperLegL","Left Upper Leg"],["upperLegR","Right Upper Leg"],["lowerLegL","Left Lower Leg"],["lowerLegR","Right Lower Leg"],["footL","Left Foot"],["footR","Right Foot"]
   ];
   const STORE = "fruxa_character_studio_v1";
-  const state = { activePanel:"parts", parts:{}, transforms:{}, characters:[], selected:null, selectedPart:"head", partOrder:["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","eyeR","browL","browR","mouth"], actions:new Set(["idle"]), previewFrame:0, timer:null, manual:{}, activePreset:{}, undoStack:[], redoStack:[] };
+  const state = { activePanel:"parts", parts:{}, transforms:{}, characters:[], selected:null, selectedPart:"head", partOrder:["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","eyeR","browL","browR","mouth"], actions:new Set(["idle"]), previewFrame:0, timer:null, manual:{}, activePreset:{}, undoStack:[], redoStack:[], history:[] };
   const $ = id => document.getElementById(id);
   const esc = s => String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const defaults = () => Object.fromEntries(PARTS.map(([k])=>[k,{x:0,y:0,sx:1,sy:1,rot:0}]));
-  function load(){try{state.characters=JSON.parse(localStorage.getItem(STORE)||"[]");}catch(_){state.characters=[];}}
-  function persist(){try{localStorage.setItem(STORE,JSON.stringify(state.characters));}catch(_){alert("Storage full. Character save nahi ho paya.");}}
+  function load(){try{state.characters=JSON.parse(localStorage.getItem(STORE)||"[]");}catch(_){state.characters=[];}try{state.history=JSON.parse(localStorage.getItem(STORE+"_history")||"[]");}catch(_){state.history=[];}}
+  function persist(){try{localStorage.setItem(STORE,JSON.stringify(state.characters));localStorage.setItem(STORE+"_history",JSON.stringify(state.history));}catch(_){alert("Storage full. Character save nahi ho paya.");}}
 function snapshot(){return {parts:{...state.parts},transforms:JSON.parse(JSON.stringify(state.transforms)),order:[...state.partOrder],selectedPart:state.selectedPart};}
 function checkpoint(){state.undoStack.push(snapshot());if(state.undoStack.length>60)state.undoStack.shift();state.redoStack=[];}
 function restore(s){state.parts={...s.parts};state.transforms=JSON.parse(JSON.stringify(s.transforms));state.partOrder=[...s.order];state.selectedPart=s.selectedPart;renderParts();preview();}
@@ -20,6 +20,7 @@ function undo(){if(!state.undoStack.length)return;state.redoStack.push(snapshot(
 function redo(){if(!state.redoStack.length)return;state.undoStack.push(snapshot());restore(state.redoStack.pop());}
 function deletePart(){const p=state.selectedPart;if(!p||!state.parts[p])return;checkpoint();delete state.parts[p];if(p==="eyeL")delete state.parts.eyeR;if(p==="browL")delete state.parts.browR;renderParts();preview();}
 function finishTransform(){state._transformCheckpoint=false;}
+function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...ch.parts};state.transforms=JSON.parse(JSON.stringify(ch.transforms||defaults()));state.partOrder=[...ch.order];state.selectedPart="head";state.selected=null;state.mode="Idle";state.actions=new Set(["idle"]);state.activePreset={};state.manual={};state.activePanel="parts";render();preview();}
   function open(){const m=$("characterStudioModal");if(!m)return;m.style.display="grid";render();preview();}
   function close(){$("characterStudioModal").style.display="none";}
   function upload(part,input){
@@ -114,18 +115,19 @@ function finishTransform(){state._transformCheckpoint=false;}
     const animationRow=document.createElement("section");
     animationRow.style.cssText="width:100%;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";
     animationRow.innerHTML='<b style="display:block;margin-bottom:8px">Animations</b><div id="cs_presetsPlus"></div>';
+    const historyRow=document.createElement("section");historyRow.style.cssText="width:100%;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";historyRow.innerHTML='<b>Character History</b><div id="cs_historyList"></div>';
     const manualRow=document.createElement("section");
     manualRow.style.cssText="width:100%;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";
     manualRow.innerHTML='<b style="display:block;margin-bottom:8px">Manually Animations</b><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'arms\',\'swing\')">Arm swing</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'legs\',\'step\')">Leg step</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'mouth\',\'talk\')">Mouth move</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'eyes\',\'blink\')">Blink</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'brows\',\'raise\')">Eyebrow raise</button><button class="btn btn-red" onclick="FRUXA_CHARACTER_STUDIO.manualClear()">Clear manual</button></div><small style="display:block;color:#94a3b8;margin-top:6px">Manual controls add independent part movement to preview.</small>';
     const controlsWrap=document.createElement("div");
     controlsWrap.style.cssText="width:100%;display:flex;flex-direction:column;gap:10px";
     const tabRow=document.createElement("div");
-    tabRow.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%";
-    tabRow.innerHTML='<button type="button" class="btn" data-cs-tab="parts" onclick="FRUXA_CHARACTER_STUDIO.showPanel(&quot;parts&quot;)" style="min-height:58px;white-space:normal">Body Parts & Position</button><button type="button" class="btn" data-cs-tab="animations" onclick="FRUXA_CHARACTER_STUDIO.showPanel(&quot;animations&quot;)" style="min-height:58px;white-space:normal">Animations</button><button type="button" class="btn" data-cs-tab="manual" onclick="FRUXA_CHARACTER_STUDIO.showPanel(&quot;manual&quot;)" style="min-height:58px;white-space:normal">Manually Animations</button>';
+    tabRow.style.cssText="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%";
+    tabRow.innerHTML='<button type="button" class="btn" data-cs-tab="parts" onclick="FRUXA_CHARACTER_STUDIO.showPanel(&quot;parts&quot;)" style="min-height:58px;white-space:normal">Body Parts & Position</button><button type="button" class="btn" data-cs-tab="animations" onclick="FRUXA_CHARACTER_STUDIO.showPanel(&quot;animations&quot;)" style="min-height:58px;white-space:normal">Animations</button><button type="button" class="btn" data-cs-tab="manual" onclick="FRUXA_CHARACTER_STUDIO.showPanel(&quot;manual&quot;)" style="min-height:58px;white-space:normal">Manually Animations</button><button type="button" class="btn" data-cs-tab="history" onclick="FRUXA_CHARACTER_STUDIO.showPanel(&quot;history&quot;)">History</button>';
     const panelHost=document.createElement("div");
     panelHost.id="cs_activePanel";
     panelHost.style.cssText="width:100%;min-width:0";
-    [bodyRow,animationRow,manualRow].forEach((panel,i)=>{panel.style.cssText+=";width:100%;min-width:0;box-sizing:border-box";panel.dataset.csPanel=["parts","animations","manual"][i];panelHost.appendChild(panel);});
+    [bodyRow,animationRow,manualRow,historyRow].forEach((panel,i)=>{panel.style.cssText+=";width:100%;min-width:0;box-sizing:border-box";panel.dataset.csPanel=["parts","animations","manual","history"][i];panelHost.appendChild(panel);});
     controlsWrap.appendChild(tabRow);
     controlsWrap.appendChild(panelHost);
     stage.appendChild(controlsWrap);
@@ -142,7 +144,7 @@ function finishTransform(){state._transformCheckpoint=false;}
     host.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:7px">'+modes.map(v=>'<button class="btn '+(state.mode===v?"btn-grn":"")+'" style="min-height:38px" onclick="FRUXA_CHARACTER_STUDIO.setMode(\''+v+'\')">'+v+'</button>').join("")+'</div>';
   }
   function showPanel(name){
-    if(!["parts","animations","manual"].includes(name))return;
+    if(!["parts","animations","manual","history"].includes(name))return;
     state.activePanel=name;
     document.querySelectorAll("#cs_activePanel [data-cs-panel]").forEach(el=>{el.style.display=el.dataset.csPanel===name?"block":"none";});
     document.querySelectorAll("#cs_centerStage [data-cs-tab]").forEach(el=>{const active=el.dataset.csTab===name;el.classList.toggle("btn-grn",active);el.setAttribute("aria-pressed",active?"true":"false");});
@@ -164,6 +166,7 @@ function finishTransform(){state._transformCheckpoint=false;}
   function render(){
     const list=$("cs_characterList");if(list)list.innerHTML=state.characters.length?state.characters.map(ch=>'<button class="btn '+(ch.id===state.selected?"btn-grn":"")+'" style="width:100%;margin:3px 0;text-align:left" onclick="FRUXA_CHARACTER_STUDIO.select(\''+ch.id+'\')">'+esc(ch.name)+'</button>').join(""):'<small style="color:#94a3b8">Abhi saved character nahi hai.</small>';
     ["idle","walk","talk","sitting"].forEach(a=>{const el=$("cs_act_"+a);if(el)el.checked=state.actions.has(a);});
+    const hl=$("cs_historyList");if(hl)hl.innerHTML=state.history.map((ch,i)=>'<button class="btn" style="width:100%;margin:3px 0" onclick="FRUXA_CHARACTER_STUDIO.loadHistory('+i+')">🧍 '+esc(ch.name)+'</button>').join("")||'<small>History khali hai.</small>';
     renderParts();renderPresets();showPanel(state.activePanel||"parts");
   }
   function save(){
@@ -198,6 +201,7 @@ function finishTransform(){state._transformCheckpoint=false;}
     const ch=state.characters.find(v=>v.id===state.selected)||{id:"temp_"+Date.now(),name:(($("cs_name")&&$("cs_name").value)||"Character"),parts:{...state.parts},transforms:JSON.parse(JSON.stringify(state.transforms))};
     if(!PARTS.some(([p])=>ch.parts[p]))return alert("Pehle character ke parts upload/save karein.");
     const rig=await makeRig(ch),n=window.FRUXA_NLE;if(!n||!Array.isArray(n.tracks))return alert("Fruxa timeline abhi ready nahi hai.");
+    state.history.unshift({name:ch.name,parts:{...ch.parts},transforms:JSON.parse(JSON.stringify(ch.transforms||state.transforms)),order:[...(ch.order||state.partOrder)]});state.history=state.history.slice(0,100);persist();render();
     n.tracks.push({id:"cs_layer_"+Date.now(),type:"char",label:"🧍 "+ch.name,item:{name:ch.name,rig,action:state.actions.has("talk")?"talk":state.actions.has("walk")?"walk":"idle",frames:240},start:+(n.curSec||0).toFixed(1),dur:10,x:960,y:540,scale:1,rot:0,flipX:1,chroma:"none",blend:"source-over",animIn:"none",animLoop:"none",animOut:"none",cropMask:"none",cropW:1,cropH:1,speed:1,pingPong:false,fxBright:100,fxCont:100,fxSat:100,fxBlur:0,opacity:1,keyframes:{}});
     n.selIdx=n.tracks.length-1;n.syncTimelineEnd();n.queueSave();n.renderTracks();n.requestDraw();close();
   }
@@ -216,6 +220,6 @@ function finishTransform(){state._transformCheckpoint=false;}
     };
   }
   function init(){load();ensureUI();installTimelineRenderer();render();if(!state.timer)state.timer=setInterval(()=>{if($("characterStudioModal")&&$("characterStudioModal").style.display==="grid")preview();},120);}
-  window.FRUXA_CHARACTER_STUDIO={open,close,upload,save,select,setAction,addToLayer,selectPart,setTransform,resetPart,zoom,setScale,movePart,playPreset,stopPreset,setMode,manualSet,manualClear,showPanel,deletePart,undo,redo,finishTransform};
+  window.FRUXA_CHARACTER_STUDIO={open,close,upload,save,select,setAction,addToLayer,selectPart,setTransform,resetPart,zoom,setScale,movePart,playPreset,stopPreset,setMode,manualSet,manualClear,showPanel,deletePart,undo,redo,finishTransform,loadHistory};
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
