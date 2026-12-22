@@ -7,7 +7,7 @@
     ["upperLegL","Left Upper Leg"],["upperLegR","Right Upper Leg"],["lowerLegL","Left Lower Leg"],["lowerLegR","Right Lower Leg"],["footL","Left Foot"],["footR","Right Foot"]
   ];
   const STORE = "fruxa_character_studio_v1";
-  const state = { parts:{}, transforms:{}, characters:[], selected:null, selectedPart:null, actions:new Set(["idle"]), previewFrame:0, timer:null, manual:{}, activePreset:{} };
+  const state = { parts:{}, transforms:{}, characters:[], selected:null, selectedPart:"head", actions:new Set(["idle"]), previewFrame:0, timer:null, manual:{}, activePreset:{} };
   const $ = id => document.getElementById(id);
   const esc = s => String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const defaults = () => Object.fromEntries(PARTS.map(([k])=>[k,{x:0,y:0,sx:1,sy:1,rot:0}]));
@@ -29,7 +29,7 @@
     const selected=state.selectedPart, t=selected?(state.transforms[selected]||{x:0,y:0,sx:1,sy:1,rot:0}):null;
     const panel=$("cs_transformPlus");if(!panel)return;
     if(!selected){panel.innerHTML='<small style="color:#94a3b8">Part select karein. Sirf selected part edit hoga.</small>';return;}
-    panel.innerHTML='<b>Selected: '+esc(PARTS.find(p=>p[0]===selected)[1])+'</b>'+[["x","Left / Right",-180,180,1],["y","Up / Down",-180,180,1],["sx","Width / Size",0.2,3,0.05],["sy","Height / Size",0.2,3,0.05],["rot","Rotate",-180,180,1]].map(([k,l,min,max,step])=>'<label style="display:block;font-size:11px;margin:5px 0">'+l+' <span id="cs_val_'+k+'">'+(k==="sx"||k==="sy"?t[k].toFixed(2)+"x":k==="rot"?t[k]+"°":t[k]+"px")+'</span><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+t[k]+'" style="width:100%" oninput="FRUXA_CHARACTER_STUDIO.setTransform(\''+k+'\',this.value)"></label>').join("")+'<button class="btn" style="width:100%" onclick="FRUXA_CHARACTER_STUDIO.resetPart()">Reset selected part</button>';
+    panel.innerHTML='<b style="display:block;margin-bottom:6px">Position & Scale — Selected: '+esc(PARTS.find(p=>p[0]===selected)[1])+'</b><div style="font-size:10px;color:#94a3b8;margin-bottom:5px">Position (X / Y)</div>'+[["x","Left / Right",-180,180,1],["y","Up / Down",-180,180,1],["sx,"+""Width / Scale""+",0.2,3,0.05],["sy,"+""Height / Scale""+",0.2,3,0.05],["rot","Rotate",-180,180,1]].map(([k,l,min,max,step])=>'<label style="display:block;font-size:11px;margin:5px 0">'+l+' <span id="cs_val_'+k+'">'+(k==="sx"||k==="sy"?t[k].toFixed(2)+"x":k==="rot"?t[k]+"°":t[k]+"px")+'</span><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+t[k]+'" style="width:100%" oninput="FRUXA_CHARACTER_STUDIO.setTransform(\''+k+'\',this.value)"></label>').join("")+'<button class="btn" style="width:100%" onclick="FRUXA_CHARACTER_STUDIO.resetPart()">Reset selected part</button>';
   }
   function resetPart(){if(!state.selectedPart)return;state.transforms[state.selectedPart]={x:0,y:0,sx:1,sy:1,rot:0};renderParts();preview();}
   function ensureUI(){
