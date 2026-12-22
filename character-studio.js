@@ -7,7 +7,7 @@
     ["upperLegL","Left Upper Leg"],["upperLegR","Right Upper Leg"],["lowerLegL","Left Lower Leg"],["lowerLegR","Right Lower Leg"],["footL","Left Foot"],["footR","Right Foot"]
   ];
   const STORE = "fruxa_character_studio_v1";
-  const state = { parts:{}, transforms:{}, characters:[], selected:null, selectedPart:"head", partOrder:["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","eyeR","browL","browR","mouth"], actions:new Set(["idle"]), previewFrame:0, timer:null, manual:{}, activePreset:{} };
+  const state = { activePanel:"parts", parts:{}, transforms:{}, characters:[], selected:null, selectedPart:"head", partOrder:["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","eyeR","browL","browR","mouth"], actions:new Set(["idle"]), previewFrame:0, timer:null, manual:{}, activePreset:{} };
   const $ = id => document.getElementById(id);
   const esc = s => String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const defaults = () => Object.fromEntries(PARTS.map(([k])=>[k,{x:0,y:0,sx:1,sy:1,rot:0}]));
@@ -25,7 +25,7 @@
   function renderParts(){
     const host=$("cs_partsPlus");if(!host)return;
     const groups=[["Head & Face",["head","eyeL","eyeR","mouth","browL","browR"]],["Body",["body"]],["Arms",["upperArmL","lowerArmL","palmL","upperArmR","lowerArmR","palmR"]],["Legs & Feet",["upperLegL","lowerLegL","footL","upperLegR","lowerLegR","footR"]]];
-    host.innerHTML=groups.map(([name,keys])=>'<section style="margin:8px 0;padding:8px;border:1px solid #334155;border-radius:9px"><b style="color:#7dd3fc">'+name+'</b><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px">'+keys.map(k=>{const label=PARTS.find(p=>p[0]===k)[1];return '<div><button class="btn '+(state.selectedPart===k?"btn-grn":"")+'" style="width:100%;font-size:10px;justify-content:center" onclick="FRUXA_CHARACTER_STUDIO.selectPart(\''+k+'\')">'+(state.parts[k]?"✓ ":"＋ ")+label+'</button><label style="display:block;font-size:10px;color:#cbd5e1;margin-top:3px">Upload <input type="file" accept="image/*" style="width:100%;font-size:9px" onchange="FRUXA_CHARACTER_STUDIO.upload(\''+k+'\',this)"></label></div>';}).join("")+'</div></section>').join("");
+    host.innerHTML=groups.map(([name,keys])=>'<section style="margin:8px 0;padding:8px;border:1px solid #334155;border-radius:9px"><b style="color:#7dd3fc">'+name+'</b><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin-top:7px">'+keys.map(k=>{const label=PARTS.find(p=>p[0]===k)[1];return '<div style="min-height:92px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:7px;border:1px solid #475569;border-radius:9px;background:#111c32"><button class="btn '+(state.selectedPart===k?"btn-grn":"")+'" style="width:100%;min-height:42px;font-size:10px;justify-content:center;white-space:normal" onclick="FRUXA_CHARACTER_STUDIO.selectPart(&quot;'+k+'&quot;)">'+(state.parts[k]?"✓ ":"＋ ")+label+'</button><label style="display:block;font-size:10px;color:#cbd5e1">Upload<input type="file" accept="image/*" style="display:block;width:100%;font-size:9px;margin-top:4px" onchange="FRUXA_CHARACTER_STUDIO.upload(&quot;'+k+'&quot;,this)"></label></div>';}).join("")+'</div></section>').join("");
     const selected=state.selectedPart, t=selected?(state.transforms[selected]||{x:0,y:0,sx:1,sy:1,rot:0}):null;
     const panel=$("cs_transformPlus");if(!panel)return;
     if(!selected){panel.innerHTML='<small style="color:#94a3b8">Part select karein. Sirf selected part edit hoga.</small>';return;}
@@ -76,16 +76,18 @@
     const manualRow=document.createElement("section");
     manualRow.style.cssText="width:100%;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";
     manualRow.innerHTML='<b style="display:block;margin-bottom:8px">Manually Animations</b><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'arms\',\'swing\')">Arm swing</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'legs\',\'step\')">Leg step</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'mouth\',\'talk\')">Mouth move</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'eyes\',\'blink\')">Blink</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'brows\',\'raise\')">Eyebrow raise</button><button class="btn btn-red" onclick="FRUXA_CHARACTER_STUDIO.manualClear()">Clear manual</button></div><small style="display:block;color:#94a3b8;margin-top:6px">Manual controls add independent part movement to preview.</small>';
-    const controlsGrid=document.createElement("div");
-    controlsGrid.id="cs_controlsGrid";
-    controlsGrid.style.cssText="width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start";
-    bodyRow.style.minWidth="0";
-    animationRow.style.minWidth="0";
-    manualRow.style.minWidth="0";
-    controlsGrid.appendChild(bodyRow);
-    controlsGrid.appendChild(animationRow);
-    controlsGrid.appendChild(manualRow);
-    stage.appendChild(controlsGrid);
+    const controlsWrap=document.createElement("div");
+    controlsWrap.style.cssText="width:100%;display:flex;flex-direction:column;gap:10px";
+    const tabRow=document.createElement("div");
+    tabRow.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%";
+    tabRow.innerHTML='<button type="button" class="btn" data-cs-tab="parts" onclick="FRUXA_CHARACTER_STUDIO.showPanel(&quot;parts&quot;)" style="min-height:58px;white-space:normal">Body Parts & Position</button><button type="button" class="btn" data-cs-tab="animations" onclick="FRUXA_CHARACTER_STUDIO.showPanel(&quot;animations&quot;)" style="min-height:58px;white-space:normal">Animations</button><button type="button" class="btn" data-cs-tab="manual" onclick="FRUXA_CHARACTER_STUDIO.showPanel(&quot;manual&quot;)" style="min-height:58px;white-space:normal">Manually Animations</button>';
+    const panelHost=document.createElement("div");
+    panelHost.id="cs_activePanel";
+    panelHost.style.cssText="width:100%;min-width:0";
+    [bodyRow,animationRow,manualRow].forEach((panel,i)=>{panel.style.cssText+=";width:100%;min-width:0;box-sizing:border-box";panel.dataset.csPanel=["parts","animations","manual"][i];panelHost.appendChild(panel);});
+    controlsWrap.appendChild(tabRow);
+    controlsWrap.appendChild(panelHost);
+    stage.appendChild(controlsWrap);
     grid.insertBefore(stage,right);
     if(left)left.style.width="100%";
     if(right)right.style.display="none";
@@ -97,6 +99,12 @@
   function renderPresets(){
     const host=$("cs_presetsPlus");if(!host)return;
     host.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:7px">'+modes.map(v=>'<button class="btn '+(state.mode===v?"btn-grn":"")+'" style="min-height:38px" onclick="FRUXA_CHARACTER_STUDIO.setMode(\''+v+'\')">'+v+'</button>').join("")+'</div>';
+  }
+  function showPanel(name){
+    if(!["parts","animations","manual"].includes(name))return;
+    state.activePanel=name;
+    document.querySelectorAll("#cs_activePanel [data-cs-panel]").forEach(el=>{el.style.display=el.dataset.csPanel===name?"block":"none";});
+    document.querySelectorAll("#cs_centerStage [data-cs-tab]").forEach(el=>{const active=el.dataset.csTab===name;el.classList.toggle("btn-grn",active);el.setAttribute("aria-pressed",active?"true":"false");});
   }
   function playPreset(cat,v){state.activePreset[cat]=v;renderPresets();preview();}
   function stopPreset(cat){delete state.activePreset[cat];renderPresets();preview();}
@@ -115,7 +123,7 @@
   function render(){
     const list=$("cs_characterList");if(list)list.innerHTML=state.characters.length?state.characters.map(ch=>'<button class="btn '+(ch.id===state.selected?"btn-grn":"")+'" style="width:100%;margin:3px 0;text-align:left" onclick="FRUXA_CHARACTER_STUDIO.select(\''+ch.id+'\')">'+esc(ch.name)+'</button>').join(""):'<small style="color:#94a3b8">Abhi saved character nahi hai.</small>';
     ["idle","walk","talk","sitting"].forEach(a=>{const el=$("cs_act_"+a);if(el)el.checked=state.actions.has(a);});
-    renderParts();renderPresets();
+    renderParts();renderPresets();showPanel(state.activePanel||"parts");
   }
   function save(){
     const name=(($("cs_name")&&$("cs_name").value)||"My Character").trim();
@@ -167,6 +175,6 @@
     };
   }
   function init(){load();ensureUI();installTimelineRenderer();render();if(!state.timer)state.timer=setInterval(()=>{if($("characterStudioModal")&&$("characterStudioModal").style.display==="grid")preview();},120);}
-  window.FRUXA_CHARACTER_STUDIO={open,close,upload,save,select,setAction,addToLayer,selectPart,setTransform,resetPart,zoom,setScale,movePart,playPreset,stopPreset,setMode,manualSet,manualClear};
+  window.FRUXA_CHARACTER_STUDIO={open,close,upload,save,select,setAction,addToLayer,selectPart,setTransform,resetPart,zoom,setScale,movePart,playPreset,stopPreset,setMode,manualSet,manualClear,showPanel};
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
