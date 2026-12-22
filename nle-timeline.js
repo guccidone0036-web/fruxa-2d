@@ -107,7 +107,8 @@ window.FRUXA_NLE = {
           opacity: t.opacity, keyframes: t.keyframes,
           camPathA: t.camPathA || null, camPathZ: t.camPathZ || null,
           imgSrc: t.item && t.item.img ? this.imgToData(t.item.img) : "",
-          videoSrc: t.type === "vid" && t.item ? (t.item.srcData || "") : ""
+          videoSrc: t.type === "vid" && t.item ? (t.item.srcData || "") : "",
+          flaData: t.type === "char" && t.item && t.item.liveFla ? t.item.liveFla.persistData || null : null
         }))
       };
       const db = await this.openDB();
@@ -132,11 +133,11 @@ window.FRUXA_NLE = {
       this.applySnap(current || all[0]);
     } catch (e) {}
   },
-  applySnap: function (d) {
+  applySnap: async function (d) {
     if (!d) return;
     this.projId = d.id || ("proj_" + Date.now());
     try { localStorage.setItem("fruxa_nle_proj_id", this.projId); } catch (e) {}
-    this.tracks = (d.tracks || []).map(t => {
+    this.tracks = await Promise.all((d.tracks || []).map(async t => {
       let item = null;
       if (t.type === "vid" && t.videoSrc) {
         const vid = document.createElement("video");
@@ -148,9 +149,16 @@ window.FRUXA_NLE = {
         im.onload = () => this.requestDraw();
         im.src = t.imgSrc;
         item = { name: t.label, img: im };
+      } else if (t.type === "char" && t.flaData && window.FRUXA_FLA) {
+        item = await FRUXA_FLA.restoreLiveCharacter(t.flaData, t.label);
+      } else if (t.type === "char" && t.imgSrc) {
+        const im = new Image();
+        im.onload = () => this.requestDraw();
+        im.src = t.imgSrc;
+        item = { name: t.label, img: im, animFrames: [] };
       }
       return { ...t, item };
-    });
+    }));
     this.selIdx = -1;
     this.curSec = Math.max(0, Math.min(this.totalSec || d.totalSec || 12, Number(d.curSec) || 0));
     this.syncTimelineEnd();
