@@ -106,7 +106,6 @@ window.FRUXA_FLA_PARSER = {
     const sc = fs.querySelector("SolidColor");
     if (sc) {
       const col = (sc.getAttribute("color") || "#000000").toUpperCase();
-      if (col === "#FF0000" || col === "#FE0000") return "rgba(0,0,0,0)";
       const al = sc.getAttribute("alpha");
       if (al !== null && +al <= 0.02) return "rgba(0,0,0,0)";
       if (al !== null && +al < 1) return this.hexToRgba(col, +al);
@@ -224,7 +223,14 @@ window.FRUXA_FLA_PARSER = {
         this.walkElements(members, fills, strokes, curMat, ops, insts);
       } else if (tag === "DOMShape") {
         const sMat = this.mulMat(curMat, this.readElMat(ch));
-        this.compileShapeEl(ch, fills, strokes, sMat, ops);
+        const localFills = { ...fills };
+        const localStrokes = { ...strokes };
+        ch.querySelectorAll("FillStyle").forEach(fs => { localFills[fs.getAttribute("index")] = this.parseFillDef(fs); });
+        ch.querySelectorAll("StrokeStyle").forEach(ss => {
+          const sc = ss.querySelector("SolidColor");
+          localStrokes[ss.getAttribute("index")] = { color: sc ? (sc.getAttribute("color") || "#0f172a") : "#0f172a", w: Math.max(1, +(ss.getAttribute("weight") || 1.5)) };
+        });
+        this.compileShapeEl(ch, localFills, localStrokes, sMat, ops);
       } else if (tag === "DOMSymbolInstance" || tag === "DOMBitmapInstance") {
         const ref = ch.getAttribute("libraryItemName") || "";
         if (!ref) return;
