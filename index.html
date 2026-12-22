@@ -1,391 +1,487 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>8K Ultra-HD Image Upscaler</title>
-  <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fruxa 2D Studio • 8K Animation</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;user-select:none}
+body{margin:0;background:radial-gradient(circle at top,#0a0f2c 0%,#03050f 65%,#010208 100%);color:#f8fafc;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding-bottom:14px}
+.top{height:44px;background:linear-gradient(90deg,#120b2e,#0a153a);border-bottom:1.5px solid #4f46e5;display:flex;align-items:center;justify-content:space-between;padding:0 10px}
+.btn{border-radius:999px;padding:7px 11px;font-size:11px;font-weight:700;border:1.2px solid #38bdf8;background:#0c2d48;color:#e0f2fe;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.btn-purp{border-color:#c084fc;background:#3b1578;color:#f3e8ff}
+.btn-grn{border-color:#34d399;background:#064e3b;color:#d1fae5}
+.btn-org{border-color:#fbbf24;background:#5c2d06;color:#fef3c7}
+.btn-red{border-color:#fb7185;background:#580c22;color:#ffe4e6}
+.prof-btn{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#7c3aed);border:1.5px solid #93c5fd;color:#fff;display:grid;place-items:center;cursor:pointer;padding:0}
+.stage-area{background:#02040a;display:grid;place-items:center;padding:5px 8px;border-bottom:1px solid #1e293b}
+canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;border:1.5px solid #38bdf8;border-radius:10px;box-shadow:0 0 20px rgba(56,189,248,.22);touch-action:none}
+.ctrl-bar{display:flex;align-items:center;justify-content:space-between;padding:6px 8px;background:#070b1e;border-bottom:1px solid #1e293b;gap:6px;flex-wrap:wrap}
+.layer-bar{display:flex;align-items:center;gap:6px;padding:6px 8px;background:#060919;border-bottom:1px solid #1e293b;overflow-x:auto}
+.ctx-panel{display:none;background:#091128;border-bottom:1.5px solid #38bdf8;padding:7px 9px;font-size:11px}
+.nle-wrap{height:94px;background:#050817;overflow-y:auto;padding:4px 8px;border-bottom:1px solid #1e293b;touch-action:pan-y}
+.drawer{flex:1;background:#060a1c;overflow-y:auto;padding:8px 10px}
+.neon-dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:6px 8px 8px;background:#03050f;border-top:1px solid #1e293b;flex-shrink:0}.nc-up{border:1.5px solid #fb923c;color:#ffedd5;box-shadow:0 0 12px rgba(249,115,22,.35)}
+.ncard{border-radius:14px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;font-weight:700;cursor:pointer;background:#070b1e;transition:.2s}
+.ncard.act{transform:translateY(-2px)}
+.nc-mus{border:1.5px solid #c084fc;color:#f3e8ff;box-shadow:0 0 12px rgba(168,85,247,.35)}
+.nc-vid{border:1.5px solid #34d399;color:#d1fae5;box-shadow:0 0 12px rgba(16,185,129,.35)}
+.nc-img{border:1.5px solid #fbbf24;color:#fef3c7;box-shadow:0 0 12px rgba(245,158,11,.35)}
+.nc-fla{border:1.5px solid #a855f7;color:#ede9fe;box-shadow:0 0 12px rgba(139,92,246,.35)}
+.ov{position:fixed;inset:0;background:rgba(2,4,12,.98);display:grid;place-items:center;z-index:99999;padding:12px;overflow-y:auto;touch-action:none}
+.md{background:#090e26;border:1.5px solid #6366f1;border-radius:16px;padding:14px;max-width:430px;width:100%}
+.exp-box{background:#0f172a;border:1px solid #334155;border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:5px}
+.exp-opt{padding:8px;border-radius:8px;text-align:center;font-size:11.5px;font-weight:700;color:#94a3b8;cursor:pointer}
+.exp-opt.act{background:#1e293b;color:#38bdf8;border:1px solid #38bdf8}
 
-    body {
-      background-color: #05080d;
-      color: #f8fafc;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-
-    .card {
-      background-color: #0c141d;
-      border: 1px solid #1c2938;
-      border-radius: 16px;
-      padding: 20px;
-      width: 100%;
-      max-width: 440px;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.7);
-    }
-
-    .header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 6px;
-    }
-
-    .title {
-      font-size: 19px;
-      font-weight: 700;
-      color: #f97316;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      line-height: 1.2;
-    }
-
-    .close-btn {
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      background-color: #ef4444;
-      color: #ffffff;
-      border: none;
-      font-size: 14px;
-      font-weight: bold;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      transition: background 0.2s;
-    }
-
-    .close-btn:hover { background-color: #dc2626; }
-
-    .subtitle {
-      font-size: 12.5px;
-      color: #94a3b8;
-      margin-bottom: 16px;
-      line-height: 1.4;
-    }
-
-    .file-box {
-      background-color: #080d14;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
-      padding: 8px 10px;
-      margin-bottom: 12px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .choose-btn {
-      background-color: #e2e8f0;
-      color: #0f172a;
-      font-size: 12.5px;
-      font-weight: 600;
-      padding: 6px 12px;
-      border-radius: 5px;
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: background 0.2s;
-    }
-
-    .choose-btn:hover { background-color: #ffffff; }
-
-    .file-name {
-      font-size: 13px;
-      color: #e2e8f0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .controls-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-
-    .select-box {
-      width: 100%;
-      background-color: #0c141d;
-      color: #f1f5f9;
-      border: 1px solid #263547;
-      border-radius: 8px;
-      padding: 10px;
-      font-size: 12.5px;
-      outline: none;
-      cursor: pointer;
-    }
-
-    .select-box:focus { border-color: #f97316; }
-
-    .upscale-btn {
-      width: 100%;
-      background-color: #f97316;
-      color: #ffffff;
-      border: none;
-      border-radius: 8px;
-      padding: 12px;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      transition: background 0.2s;
-    }
-
-    .upscale-btn:hover { background-color: #ea580c; }
-    .upscale-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-
-    .status-box {
-      margin-top: 12px;
-      font-size: 12.5px;
-      font-weight: 600;
-      color: #10b981;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .preview-area { margin-top: 12px; }
-
-    /* Zoom Toolbar */
-    .zoom-toolbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background-color: #080d14;
-      border: 1px solid #1e293b;
-      border-radius: 8px 8px 0 0;
-      padding: 6px 10px;
-      font-size: 12px;
-      color: #94a3b8;
-    }
-
-    .zoom-btns {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .z-btn {
-      background-color: #1e293b;
-      color: #f8fafc;
-      border: 1px solid #334155;
-      border-radius: 5px;
-      padding: 3px 9px;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .z-btn:hover { background-color: #334155; }
-
-    /* Comparison Viewport */
-    .compare-viewport {
-      position: relative;
-      width: 100%;
-      height: 260px;
-      overflow: hidden;
-      border: 1px solid #263547;
-      border-top: none;
-      border-radius: 0 0 8px 8px;
-      background-color: #000000;
-      touch-action: none;
-      user-select: none;
-      cursor: grab;
-    }
-
-    .compare-viewport:active { cursor: grabbing; }
-
-    .zoom-stage {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      transform-origin: center center;
-      transition: transform 0.08s ease-out;
-    }
-
-    .zoom-stage img {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      pointer-events: none;
-      display: block;
-    }
-
-    /* Before Image clipped by slider */
-    #beforeImg {
-      clip-path: inset(0 50% 0 0);
-      z-index: 2;
-    }
-
-    #afterImg {
-      z-index: 1;
-    }
-
-    /* Split Divider Line */
-    .slider-line {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 50%;
-      width: 2px;
-      background-color: #f97316;
-      box-shadow: 0 0 8px rgba(0, 0, 0, 0.9);
-      z-index: 10;
-      cursor: ew-resize;
-      transform: translateX(-50%);
-    }
-
-    .slider-handle {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      background-color: #f97316;
-      border: 2px solid #ffffff;
-      color: #ffffff;
-      font-size: 12px;
-      font-weight: bold;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
-    }
-
-    .badge-label {
-      position: absolute;
-      top: 8px;
-      background: rgba(5, 8, 13, 0.78);
-      color: #f8fafc;
-      font-size: 10px;
-      font-weight: 700;
-      padding: 3px 7px;
-      border-radius: 4px;
-      border: 1px solid #334155;
-      z-index: 5;
-      pointer-events: none;
-    }
-
-    .badge-before { left: 8px; }
-    .badge-after { right: 8px; color: #10b981; }
-
-    .download-btn {
-      margin-top: 12px;
-      width: 100%;
-      background-color: #10b981;
-      color: #042f2e;
-      border: none;
-      border-radius: 8px;
-      padding: 12px;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      transition: background 0.2s;
-    }
-
-    .download-btn:hover {
-      background-color: #059669;
-      color: #ffffff;
-    }
-
-    .hidden { display: none !important; }
-  </style>
+.home-page{display:none;position:fixed;inset:0;z-index:5000;background:#191a1e;color:#f7f7f8;overflow-y:auto;padding:26px 18px 36px}
+.home-page h1{font-size:27px;margin:8px 0 5px}.home-sub{color:#9ca3af;font-size:13px;margin-bottom:24px}
+.home-create{width:100%;padding:17px;border:0;border-radius:14px;background:#2563eb;color:white;font-size:17px;font-weight:800;margin:8px 0 28px}
+.home-section{display:flex;justify-content:space-between;align-items:center;margin:12px 0;font-size:19px;font-weight:800}
+.home-project{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #303238}
+.home-thumb{width:92px;height:58px;object-fit:cover;background:#292b30;border-radius:8px}
+.home-project-info{flex:1;min-width:0}.home-project-info b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.home-project-info small{display:block;color:#9ca3af;margin-top:6px;font-size:11px}
+.home-open{border:0;border-radius:9px;padding:9px 13px;background:#303b50;color:#fff;font-weight:700}
+.home-empty{color:#9ca3af;text-align:center;padding:30px 10px;font-size:13px}
+</style>
 </head>
 <body>
+<div id="authBox" class="ov"><div class="md" style="text-align:center"><h3 style="margin:0 0 8px;color:#38bdf8">🔐 Fruxa 2D Studio</h3><p style="font-size:12px;color:#94a3b8;margin:0 0 14px">Surakshit entry ke liye apne Google Account ya Gmail se sign in karein</p><div id="g2dBtn" style="display:flex;justify-content:center"></div></div></div>
 
-  <div class="card">
-    <div class="header">
-      <h1 class="title"><span>✨</span> 8K Ultra-HD Image Upscaler</h1>
-      <button id="resetBtn" class="close-btn" title="Reset">✕</button>
+<div id="homePage" class="home-page">
+  <div style="max-width:760px;margin:0 auto">
+    <div style="font-size:14px;color:#9ca3af;font-weight:700">WELCOME TO</div>
+    <h1>Fruxa <span style="color:#60a5fa">2D</span></h1>
+    <div class="home-sub">Create, edit aur apne animation projects save karein.</div>
+    <button class="home-create" onclick="fruxaCreateProject()">＋ Create New Project</button>
+    <div class="home-section"><span>Recent Projects</span><button class="home-open" onclick="fruxaLoadHomeDrafts()">Refresh</button></div>
+    <div id="homeDraftList"><div class="home-empty">Projects load ho rahe hain...</div></div>
+    <button class="home-open" style="display:flex;align-items:center;gap:9px;margin-top:22px;padding:12px 16px;font-size:14px" onclick="fruxaOpenDeletedProjects()">🗑️ Deleted Projects</button>
+  </div>
+</div>
+<div id="deletedProjectsModal" class="ov" style="display:none;z-index:100002" onclick="if(event.target===this)this.style.display='none'"><div class="md">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="color:#f87171">🗑️ Deleted Projects</b><button class="btn btn-red" onclick="deletedProjectsModal.style.display='none'">✕</button></div>
+  <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">Projects 24 ghante tak yahan rahenge. Is dauran Restore kar sakte hain.</div>
+  <div id="homeTrashList"><div class="home-empty">Deleted projects yahan dikhenge.</div></div>
+</div></div>
+<div id="confirmDeleteProjectModal" class="ov" style="display:none;z-index:100003" onclick="if(event.target===this)fruxaCancelDeleteProject()"><div class="md" style="max-width:360px;text-align:center">
+  <b style="color:#f87171;font-size:15px">Delete Project?</b>
+  <div style="font-size:12px;color:#cbd5e1;margin:12px 0 18px">Kya aap sach mein is project ko delete karna chahte hain? Aap ise 24 ghante ke andar restore kar sakte hain.</div>
+  <div style="display:flex;justify-content:center;gap:10px">
+    <button class="btn" onclick="fruxaCancelDeleteProject()">Cancel</button>
+    <button class="btn btn-red" onclick="fruxaConfirmDeleteProject()">Delete</button>
+  </div>
+</div></div>
+<div id="fruxaUpscaleModal" class="ov" style="display:none;z-index:100010;padding:0;background:rgba(2,4,12,.98)">
+  <div style="width:100%;height:100%;display:flex;flex-direction:column;background:#05080d">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:#090e26;border-bottom:1px solid #334155;flex-shrink:0">
+      <b style="color:#fb923c;font-size:13px">✨ 8K Upscale</b>
+      <button class="btn btn-red" onclick="fruxaCloseUpscale()">✕</button>
     </div>
-
-    <p class="subtitle">Free High-Quality Sharpen + Detail Boost (Up to 8K 7680px)</p>
-
-    <div class="file-box">
-      <label for="imageInput" class="choose-btn">Choose file</label>
-      <span id="fileName" class="file-name">No file chosen</span>
-      <input type="file" id="imageInput" accept="image/*" class="hidden" />
+    <iframe id="fruxaUpscaleFrame" title="Fruxa 8K Image Upscaler" src="about:blank" data-src="upscale-panel.html" style="border:0;width:100%;flex:1;background:#05080d"></iframe>
+    <div style="display:flex;align-items:center;gap:8px;padding:10px;background:#090e26;border-top:1px solid #334155;flex-shrink:0">
+      <input id="fruxaUpscaleOutputFile" type="file" accept="image/*" style="min-width:0;flex:1;max-width:100%;color:#e2e8f0;font-size:12px">
+      <button class="btn btn-grn" style="padding:9px 13px;white-space:nowrap" onclick="fruxaUpscaleAddToLayer()">＋ Add to Layer</button>
     </div>
-
-    <div class="controls-row">
-      <select id="resolutionSelect" class="select-box">
-        <option value="7680" selected>8K Extreme-HD (7680px)</option>
-        <option value="3840">4K Ultra-HD (3840px)</option>
-        <option value="2560">2K Quad-HD (2560px)</option>
-      </select>
-
-      <select id="sharpenSelect" class="select-box">
-        <option value="high" selected>High Detail Sharpen</option>
-        <option value="medium">Balanced Sharpen</option>
-        <option value="none">Smooth Upscale Only</option>
-      </select>
+  </div>
+</div>
+<div id="editorShell" style="display:none">
+<div id="flaStudioTab" class="ov" style="display:none;z-index:100001"><div class="md" style="text-align:center">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <b style="color:#c084fc;font-size:14px">🎭 FLA Character Compiler</b>
+    <button class="btn btn-red" onclick="FRUXA_FLA.closeFlaTab()">✕</button>
+  </div>
+  <canvas id="flaPrevCvs" width="260" height="260" style="background:#020617;border:1.5px solid #38bdf8;border-radius:14px;margin:0 auto 10px;display:block"></canvas>
+  <div id="flaLoadMsg" style="font-size:12px;color:#34d399;font-weight:700;margin-bottom:6px">Loading .FLA...</div>
+  <div style="display:flex;justify-content:flex-end;font-size:12px;font-weight:800;color:#fff;margin-bottom:4px"><span id="flaLoadPct">0%</span></div>
+  <div style="width:100%;height:8px;background:#1e293b;border-radius:999px;overflow:hidden;margin-bottom:14px">
+    <div id="flaLoadFill" style="width:0%;height:100%;background:linear-gradient(90deg,#a855f7,#38bdf8);transition:width .15s"></div>
+  </div>
+</div></div>
+<div id="histModal" class="ov" style="display:none"><div class="md">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="color:#38bdf8">📜 Saved Drafts & History</b><button class="btn btn-red" onclick="histModal.style.display='none'">✕</button></div>
+  <div style="display:flex;gap:6px;margin-bottom:8px">
+    <button class="btn btn-org" style="flex:1;justify-content:center;padding:8px" onclick="FRUXA_NLE.newProject()">+ Create New</button>
+    <button class="btn btn-grn" style="flex:1;justify-content:center;padding:8px" onclick="FRUXA_NLE.saveDraft(true)">💾 Save Draft</button>
+  </div>
+  <div id="draftList" style="max-height:250px;overflow-y:auto"></div>
+</div></div>
+<div id="expModal" class="ov" style="display:none"><div class="md">
+  <div id="expSetupBox">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="color:#38bdf8">🎬 Save and Share (MP4 H.264)</b><button class="btn btn-red" onclick="expModal.style.display='none'">✕</button></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+      <div class="exp-box"><span style="font-size:10px;color:#94a3b8;text-align:center">Resolution</span>
+        <div class="exp-opt exp-res act" onclick="FRUXA_2D_EXPORT.setRes(3840,2160,this)">4K 2160p</div>
+        <div class="exp-opt exp-res" onclick="FRUXA_2D_EXPORT.setRes(2560,1440,this)">QHD 1440p</div>
+        <div class="exp-opt exp-res" onclick="FRUXA_2D_EXPORT.setRes(1920,1080,this)">FHD 1080p</div>
+      </div>
+      <div class="exp-box"><span style="font-size:10px;color:#94a3b8;text-align:center">Frame Rate</span>
+        <div class="exp-opt exp-fps" onclick="FRUXA_2D_EXPORT.setFps(60,this)">60 FPS</div>
+        <div class="exp-opt exp-fps" onclick="FRUXA_2D_EXPORT.setFps(50,this)">50 FPS</div>
+        <div class="exp-opt exp-fps act" onclick="FRUXA_2D_EXPORT.setFps(30,this)">30 FPS</div>
+        <div class="exp-opt exp-fps" onclick="FRUXA_2D_EXPORT.setFps(24,this)">24 FPS</div>
+      </div>
     </div>
-
-    <button id="upscaleBtn" class="upscale-btn">
-      <span>🚀</span> <span id="btnText">Upscale to 8K HD Now</span>
+    <div style="font-size:10px;color:#94a3b8;display:flex;justify-content:space-between"><span>Low</span><span>Bitrate (Mbps)</span><span>High</span></div>
+    <input id="expBitSl" type="range" min="10" max="120" step="2" value="90" oninput="FRUXA_2D_EXPORT.updateEst()" style="width:100%;margin:6px 0">
+    <div id="expBitInfo" style="font-size:11.5px;color:#f8fafc;margin-bottom:10px">Bitrate: 90.00 Mbps</div>
+    <button id="expGoBtn" class="btn btn-grn" style="width:100%;justify-content:center;padding:10px;font-size:12.5px" onclick="FRUXA_2D_EXPORT.startRender()">Save as Video (MP4)</button>
+  </div>
+  <div id="expProgBox" style="display:none;text-align:center;padding:22px 8px">
+    <h3 style="margin:0 0 8px;color:#fff;font-size:20px">Saving...</h3>
+    <p style="font-size:12px;color:#cbd5e1;margin:0 0 20px">Please don't close Fruxa 2D or turn off your device.</p>
+    <div style="display:flex;justify-content:flex-end;font-size:14px;font-weight:800;color:#fff;margin-bottom:5px"><span id="expProgPct">0%</span></div>
+    <div style="width:100%;height:8px;background:#1e293b;border-radius:999px;overflow:hidden;margin-bottom:24px">
+      <div id="expProgFill" style="width:0%;height:100%;background:#fff;transition:width .1s"></div>
+    </div>
+    <button class="btn btn-red" style="padding:9px 28px;font-size:13px" onclick="FRUXA_2D_EXPORT.cancelRender()">Cancel</button>
+  </div>
+</div></div>
+<div id="storeModal" class="ov" style="display:none"><div class="md" style="max-width:450px;background:radial-gradient(circle at top,#1e1b4b,#090d24)">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    <b style="color:#fde047;font-size:13px">👑 Fruxa Animation ★ Premium Store</b>
+    <button class="btn btn-red" onclick="storeModal.style.display='none'">✕</button>
+  </div>
+  <div style="font-size:9.5px;color:#38bdf8;text-align:center;margin-bottom:8px">High Quality Animations • Best Price • Free Background Music</div>
+  <div id="storeBody" style="max-height:360px;overflow-y:auto"></div>
+</div></div>
+<div id="payModal" class="ov" style="display:none;z-index:100002"><div class="md" style="text-align:center">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    <b id="payTitle" style="color:#fde047">Unlock Asset</b>
+    <button class="btn btn-red" onclick="payModal.style.display='none'">✕</button>
+  </div>
+  <p style="font-size:10px;color:#94a3b8;margin:0 0 8px">100% Secure Direct UPI • Exact Amount Locked</p>
+  <img id="payQrImg" style="width:150px;height:150px;border-radius:10px;border:2px solid #38bdf8;background:#fff;padding:4px;margin-bottom:8px">
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">
+    <a id="payPhonePe" class="btn btn-purp" style="justify-content:center;text-decoration:none;padding:8px">PhonePe</a>
+    <a id="payGPay" class="btn btn-grn" style="justify-content:center;text-decoration:none;padding:8px">Google Pay</a>
+    <a id="payUpi" class="btn btn-org" style="justify-content:center;text-decoration:none;padding:8px">Any UPI</a>
+  </div>
+  <input id="payUtrInp" placeholder="Payment ke baad 12-digit UTR ID dalein" style="width:100%;padding:8px 10px;border-radius:10px;background:#0f172a;border:1px solid #38bdf8;color:#fff;font-size:11.5px;margin-bottom:8px">
+  <button class="btn btn-grn" style="width:100%;justify-content:center;padding:9px" onclick="FRUXA_STORE.confirmPayment()">✅ Verify & Instant Unlock</button>
+</div></div>
+<div class="top">
+  <button class="btn" onclick="fruxaBackHome()" style="border-color:#94a3b8;background:#202938;color:#fff">← Back</button><b style="font-size:13px">🎬 Fruxa <span style="color:#38bdf8">2D</span> • 8K</b>
+  <div style="display:flex;gap:5px;align-items:center">
+    <button class="btn btn-grn" onclick="FRUXA_2D_EXPORT.download8KFrame()">8K PNG</button>
+    <button class="btn btn-purp" onclick="FRUXA_2D_EXPORT.openModal()">4K Video</button>
+    <button class="prof-btn" title="Profile & Logout" onclick="if(confirm('Account se Logout karna hai?'))FRUXA_2D_AUTH.logout()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 14.5-4 16 0"/></svg>
     </button>
-
-    <div id="statusBox" class="status-box hidden">
-      <span>✅</span> <span id="statusText">Ready! Upscaled to 7680×4320 (8K Ultra-HD)</span>
+  </div>
+</div>
+<div class="stage-area">
+  <canvas id="stage" width="1280" height="720" onmousedown="FRUXA_NLE.stageDown(event)" onmousemove="FRUXA_NLE.stageMove(event)" onmouseup="FRUXA_NLE.stageUp()" ontouchstart="FRUXA_NLE.stageDown(event)" ontouchmove="FRUXA_NLE.stageMove(event)" ontouchend="FRUXA_NLE.stageUp()"></canvas>
+</div>
+<div class="ctrl-bar">
+  <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
+    <button id="nlePlayBtn" class="btn btn-grn" style="padding:7px 14px;font-size:12px" onclick="FRUXA_NLE.togglePlay()">▶ Play</button>
+    <button class="btn" onclick="FRUXA_NLE.splitClip()">Split</button>
+    <button class="btn" onclick="FRUXA_NLE.setPathPoint('A')">Path A</button>
+    <button class="btn btn-org" onclick="FRUXA_NLE.setPathPoint('Z')">Path Z</button>
+    <button class="btn btn-red" onclick="FRUXA_NLE.clearPath()">Clear Path</button>
+    <button class="btn btn-red" onclick="FRUXA_NLE.delSelected()">Delete</button>
+  </div>
+  <div style="display:flex;flex-direction:column;align-items:center;gap:3px">
+    <span id="timeLbl" style="font-size:11px;color:#38bdf8;font-weight:800">00:00 / 00:05</span>
+    <button class="btn btn-purp" style="padding:6px 14px;font-size:11px;min-height:30px;min-width:86px;justify-content:center" onclick="FRUXA_NLE.addCameraShot()">📷 Camera</button>
+  </div>
+  <div style="display:flex;gap:4px;align-items:center">
+    <span style="font-size:10px;color:#94a3b8;font-weight:700">Zoom:</span>
+    <input id="sizeSl" type="range" min="0.05" max="4" step="0.05" value="1" oninput="FRUXA_NLE.setProp('scale',this.value)" style="width:58px">
+  </div>
+</div>
+<div class="layer-bar">
+  <button class="btn" onclick="FRUXA_NLE.nudge(0,-25)">Move Up</button>
+  <button class="btn" onclick="FRUXA_NLE.nudge(0,25)">Move Down</button>
+  <button class="btn" onclick="FRUXA_NLE.nudge(-25,0)">Move Left</button>
+  <button class="btn" onclick="FRUXA_NLE.nudge(25,0)">Move Right</button>
+  <button id="chromaBtn" class="btn btn-grn" onclick="FRUXA_NLE.toggleChroma()">Chroma Key</button>
+  <label class="btn btn-org">Replace<input type="file" accept="image/*,video/*,.psd" hidden onchange="FRUXA_NLE.replaceSelected(this)"></label>
+</div>
+<div class="layer-bar" style="background:#040714">
+  <button class="btn btn-purp" onclick="FRUXA_NLE.flipSel()">Flip</button>
+  <button class="btn" onclick="FRUXA_NLE.moveLayerOrder(1)">Layer Up</button>
+  <button class="btn" onclick="FRUXA_NLE.moveLayerOrder(-1)">Layer Down</button>
+  <button class="btn" onclick="FRUXA_NLE.shiftClipTime(-0.5)">Shift -0.5s</button>
+  <button class="btn" onclick="FRUXA_NLE.shiftClipTime(0.5)">Shift +0.5s</button>
+  <button class="btn" onclick="FRUXA_NLE.resizeDur(-0.5)">Trim -0.5s</button>
+  <button class="btn" onclick="FRUXA_NLE.resizeDur(0.5)">Extend +0.5s</button>
+</div>
+<div id="camPanel" class="ctx-panel">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:5px">
+    <b style="color:#38bdf8">📷 2D Camera (Path A → Z):</b>
+    <button class="btn btn-red" onclick="FRUXA_NLE.deselectAll()">✕</button>
+  </div>
+</div>
+<div id="animPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="color:#c084fc">✨ Layer Animations (Selected Only)</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+    <select onchange="FRUXA_NLE.setProp('animIn',this.value)" style="background:#0f172a;color:#fff;border:1px solid #38bdf8;border-radius:8px;padding:6px;font-size:11px">
+      <option value="none">In: None</option><option value="fade">In: Fade</option><option value="pop">In: Pop</option><option value="slideR">In: Slide Right</option><option value="slideL">In: Slide Left</option><option value="slideU">In: Slide Up</option>
+    </select>
+    <select onchange="FRUXA_NLE.setProp('animLoop',this.value)" style="background:#0f172a;color:#fff;border:1px solid #38bdf8;border-radius:8px;padding:6px;font-size:11px">
+      <option value="none">Loop: None</option><option value="pulse">Loop: Pulse</option><option value="float">Loop: Float</option><option value="shake">Loop: Shake</option>
+    </select>
+    <select onchange="FRUXA_NLE.setProp('animOut',this.value)" style="background:#0f172a;color:#fff;border:1px solid #38bdf8;border-radius:8px;padding:6px;font-size:11px">
+      <option value="none">Out: None</option><option value="fade">Out: Fade</option><option value="slideR">Out: Slide Right</option><option value="slideL">Out: Slide Left</option><option value="slideU">Out: Slide Up</option>
+    </select>
+  </div>
+</div>
+<div id="blendPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="color:#38bdf8">🌓 Blending (Remove Black Screen)</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <div style="display:flex;gap:5px;flex-wrap:wrap">
+    <button class="btn" onclick="FRUXA_NLE.setProp('blend','source-over')">Normal</button>
+    <button class="btn btn-grn" onclick="FRUXA_NLE.setProp('blend','screen')">Screen (Black Off)</button>
+    <button class="btn btn-purp" onclick="FRUXA_NLE.setProp('blend','lighten')">Lighten</button>
+    <button class="btn btn-org" onclick="FRUXA_NLE.setProp('blend','multiply')">Multiply</button>
+    <button class="btn" onclick="FRUXA_NLE.setProp('blend','darken')">Darken</button>
+  </div>
+</div>
+<div id="fxPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><b style="color:#fbbf24">🎨 Color & Glow Effects</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+    <label>Bright <input type="range" min="40" max="180" value="100" oninput="FRUXA_NLE.setProp('fxBright',this.value)" style="width:75px"></label>
+    <label>Contrast <input type="range" min="40" max="180" value="100" oninput="FRUXA_NLE.setProp('fxCont',this.value)" style="width:75px"></label>
+    <label>Color <input type="range" min="0" max="200" value="100" oninput="FRUXA_NLE.setProp('fxSat',this.value)" style="width:75px"></label>
+    <label>Glow/Blur <input type="range" min="0" max="15" value="0" oninput="FRUXA_NLE.setProp('fxBlur',this.value)" style="width:75px"></label>
+  </div>
+</div>
+<div id="attachPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><b style="color:#34d399">🔗 Auto-Track Attach to Character</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <select id="attachTargetSel" onchange="FRUXA_NLE.setAttach(this.value)" style="width:100%;background:#0f172a;color:#fff;border:1px solid #34d399;border-radius:8px;padding:6px;font-size:11.5px"></select>
+</div>
+<div id="cropPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#38bdf8">✂️ Crop (Drag Yellow Handle on Stage)</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <div style="display:flex;gap:5px;margin-top:5px">
+    <button class="btn" onclick="FRUXA_NLE.setProp('cropMask','none')">Full Reset</button>
+    <button class="btn btn-grn" onclick="FRUXA_NLE.setProp('cropMask','circle')">Circle Mask</button>
+    <button class="btn btn-org" onclick="FRUXA_NLE.setProp('cropMask','box')">Box Crop</button>
+  </div>
+</div>
+<div id="speedPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#38bdf8">⚡ Clip Speed & Loop</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap">
+    <button class="btn" onclick="FRUXA_NLE.setProp('speed',0.5)">0.5x Slow</button>
+    <button class="btn btn-grn" onclick="FRUXA_NLE.setProp('speed',1)">1.0x Normal</button>
+    <button class="btn btn-org" onclick="FRUXA_NLE.setProp('speed',2)">2.0x Fast</button>
+    <button class="btn btn-purp" onclick="const t=FRUXA_NLE.tracks[FRUXA_NLE.selIdx];if(t){t.pingPong=!t.pingPong;FRUXA_NLE.requestDraw();}">Ping-Pong Loop</button>
+  </div>
+</div>
+<div id="txtPanel" class="ctx-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><b style="color:#fde047">💬 Cartoon Bubble Editor</b><button class="btn btn-red" onclick="FRUXA_NLE.closeAllPanels()">✕</button></div>
+  <div style="display:flex;gap:5px">
+    <input id="txtEditInp" placeholder="Dialogue likhein..." oninput="FRUXA_NLE.setProp('txtText',this.value)" style="flex:1;background:#0f172a;color:#fff;border:1px solid #fde047;border-radius:8px;padding:6px 8px;font-size:11.5px">
+    <input type="color" value="#fde047" onchange="FRUXA_NLE.setProp('txtBg',this.value)" title="Bubble Color">
+    <input type="color" value="#0f172a" onchange="FRUXA_NLE.setProp('txtColor',this.value)" title="Text Color">
+  </div>
+</div>
+<div id="nleTracks" class="nle-wrap" onclick="FRUXA_NLE.scrubEvent(event)" ontouchstart="FRUXA_NLE.scrubEvent(event)" ontouchmove="FRUXA_NLE.scrubEvent(event)"></div>
+<div class="drawer">
+  <div id="tab_fla">
+    <div id="flaStat" style="font-size:10.5px;color:#34d399;margin-bottom:5px">Ready Animated .FLA / .XFL / .ZIP characters add karein...</div>
+    <input id="dockFlaFile" type="file" accept=".fla,.xfl,.zip" multiple hidden onchange="FRUXA_FLA.importFiles(this)">
+  </div>
+  <div id="tab_img" style="display:none">
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <input id="dockImageFile" type="file" accept=".png,.jpg,.jpeg,.webp,.psd" multiple hidden onchange="FRUXA_NLE.addImageMedia(this)">
+      <label class="btn btn-grn" style="flex:1;justify-content:center;padding:8px">Set Background<input type="file" accept="image/*" hidden onchange="FRUXA_NLE.addBg(this)"></label>
+      <button class="btn btn-purp" style="flex:1;justify-content:center;padding:8px" onclick="FRUXA_NLE.addTextBubble()">+ Text Bubble</button>
     </div>
+  </div>
+  <div id="tab_vid" style="display:none">
+    <input id="dockVideoFile" type="file" accept="video/*,.mp4,.webm,.mov" multiple hidden onchange="FRUXA_NLE.addVideoMedia(this)">
+  </div>
+  <div id="tab_aud" style="display:none">
+    <div id="audioStat" style="font-size:10.5px;color:#34d399;margin-bottom:5px">MP3, WAV ya ZIP voice/music files add karein...</div>
+    <input id="dockMusicFile" type="file" accept=".mp3,.wav,.ogg,.m4a,.zip" multiple hidden onchange="FRUXA_2D_AUDIO.loadFiles(this)">
+  </div>
 
-    <!-- Preview with Before/After Slider + Zoom -->
-    <div id="previewContainer" class="preview-area hidden">
-      <div class="zoom-toolbar">
-        <span id="zoomLevelText">Zoom: 100%</span>
-        <div class="zoom-btns">
-          <button type="button" id="zoomOutBtn" class="z-btn">−</button>
-          <button type="button" id="zoomResetBtn" class="z-btn">1:1</button>
-          <button type="button" id="zoomInBtn" class="z-btn">+</button>
-        </div>
-      </div>
-
-      <div id="compareViewport" class="compare-viewport">
-        <span class="badge-label badge-before">Original</span>
-        <span class="badge-label badge-after">8K Upscaled</span>
-
-        <div id="zoomStage" class="zoom-stage">
-          <img id="afterImg" alt="8K Upscaled" />
-          <img id="beforeImg" alt="Original" />
-        </div>
-
-        <div id="sliderLine" class="slider-line">
-          <div class="slider-handle">↔</div>
-        </div>
-      </div>
-
-      <button id="downloadBtn" class="download-btn">
-        <span>⬇️</span> <span id="downloadText">Download 8K PNG Image</span>
-      </button>
+  <div id="selCtxBar" style="display:none;grid-template-columns:1fr;gap:4px;align-items:center;margin-top:10px">
+    <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;width:100%">
+      <button class="btn btn-purp" style="justify-content:center;min-width:0;padding:7px 2px;font-size:9px;white-space:nowrap" onclick="FRUXA_NLE.togglePanel('animPanel')">Animations</button>
+      <button class="btn btn-grn" style="justify-content:center;min-width:0;padding:7px 2px;font-size:9px;white-space:nowrap" onclick="FRUXA_NLE.togglePanel('attachPanel')">Auto Attach</button>
+      <button class="btn" style="justify-content:center;min-width:0;padding:7px 2px;font-size:9px;white-space:nowrap" onclick="FRUXA_NLE.togglePanel('blendPanel')">Blending</button>
+      <button class="btn" style="justify-content:center;min-width:0;padding:7px 2px;font-size:9px;white-space:nowrap" onclick="FRUXA_NLE.togglePanel('cropPanel')">Crop</button>
+      <button class="btn btn-org" style="justify-content:center;min-width:0;padding:7px 2px;font-size:9px;white-space:nowrap" onclick="FRUXA_NLE.togglePanel('fxPanel')">Effects</button>
+      <button class="btn btn-purp" style="justify-content:center;min-width:0;padding:7px 2px;font-size:9px;white-space:nowrap" onclick="FRUXA_NLE.togglePanel('speedPanel')">Speed/Loop</button>
     </div>
   </div>
 
-  <canvas id="processCanvas" class="hidden"></canvas>
-  <script src="upscaler.js"></script>
+  <div id="idleCamRow" style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:10px">
+
+  </div>
+  <div id="buildAnimateRow" style="display:flex;justify-content:center;margin-top:10px">
+    <button class="btn btn-purp" style="width:100%;justify-content:center;padding:9px;font-size:12px" onclick="FRUXA_CHARACTER_STUDIO.open()">🧍 Build and Animate</button>
+  </div>
+
+  <div style="display:flex;justify-content:center;gap:6px;margin-top:8px">
+    <button id="txtEditBtn" class="btn btn-org" style="display:none" onclick="FRUXA_NLE.togglePanel('txtPanel')">Edit Text</button>
+    <button onclick="FRUXA_STORE.openStore()" style="width:100%;max-width:250px;border-radius:14px;padding:8px 12px;background:linear-gradient(135deg,#3b0764,#1e1b4b);border:1.5px solid #fde047;box-shadow:0 0 16px rgba(250,204,21,.35);color:#fde047;cursor:pointer;display:flex;flex-direction:column;align-items:center">
+      <span style="font-size:12.5px;font-weight:800">🛒 Store</span>
+      <span style="font-size:10px;color:#e0f2fe;font-weight:600">Premium Assets</span>
+    </button>
+  </div>
+</div>
+<div class="neon-dock">
+  <div id="nb_upscale" class="ncard nc-up" onclick="fruxaOpenUpscale()">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fb923c" stroke-width="2.1"><path d="M12 16V4m-5 5 5-5 5 5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+    <span>8K Upscale</span>
+  </div>
+  <div id="nb_aud" class="ncard nc-mus" onclick="document.getElementById('dockMusicFile').click()">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e879f9" stroke-width="2.2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+    <span>Music</span>
+  </div>
+  <div id="nb_vid" class="ncard nc-vid" onclick="document.getElementById('dockVideoFile').click()">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.2"><rect x="2" y="6" width="14" height="12" rx="2"/><polygon points="22 8 16 12 22 16 22 8"/></svg>
+    <span>Videos</span>
+  </div>
+  <div id="nb_img" class="ncard nc-img" onclick="document.getElementById('dockImageFile').click()">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+    <span>Images</span>
+  </div>
+  <div id="nb_fla" class="ncard nc-fla act" onclick="document.getElementById('dockFlaFile').click()">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+    <span>Fla file</span>
+  </div>
+</div>
+</div>
+<script src="/fla-parser.js"></script>
+<script src="/store-data.js"></script>
+<script src="/config.js"></script><script src="/auth.js"></script><script src="/audio-lipsync.js"></script><script src="/fla-importer.js"></script>
+<div id="characterStudioModal" class="ov" style="display:none;z-index:9999">
+  <div class="md" style="width:min(760px,96vw);max-height:92vh;overflow:auto;text-align:left">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0;color:#38bdf8">🧍 Build and Animate</h3><button class="btn btn-red" onclick="FRUXA_CHARACTER_STUDIO.close()">✕</button></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
+      <div>
+        <label style="display:block;margin:6px 0">Character name<input id="cs_name" class="inp" placeholder="My Character" style="width:100%;margin-top:4px"></label>
+        <b>Upload body parts</b>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:7px">
+          <label class="btn" style="font-size:11px;justify-content:center">＋ <span id="cs_head">head</span><input type="file" accept="image/*" hidden onchange="FRUXA_CHARACTER_STUDIO.upload('head',this)"></label><label class="btn" style="font-size:11px;justify-content:center">＋ <span id="cs_body">body</span><input type="file" accept="image/*" hidden onchange="FRUXA_CHARACTER_STUDIO.upload('body',this)"></label><label class="btn" style="font-size:11px;justify-content:center">＋ <span id="cs_armL">armL</span><input type="file" accept="image/*" hidden onchange="FRUXA_CHARACTER_STUDIO.upload('armL',this)"></label><label class="btn" style="font-size:11px;justify-content:center">＋ <span id="cs_armR">armR</span><input type="file" accept="image/*" hidden onchange="FRUXA_CHARACTER_STUDIO.upload('armR',this)"></label><label class="btn" style="font-size:11px;justify-content:center">＋ <span id="cs_legL">legL</span><input type="file" accept="image/*" hidden onchange="FRUXA_CHARACTER_STUDIO.upload('legL',this)"></label><label class="btn" style="font-size:11px;justify-content:center">＋ <span id="cs_legR">legR</span><input type="file" accept="image/*" hidden onchange="FRUXA_CHARACTER_STUDIO.upload('legR',this)"></label>
+        </div>
+        <button class="btn btn-grn" style="width:100%;margin-top:9px" onclick="FRUXA_CHARACTER_STUDIO.save()">💾 Save Character</button>
+        <b style="display:block;margin-top:12px">Character Library</b><div id="cs_characterList" style="margin-top:5px"></div>
+      </div>
+      <div>
+        <b>Animation Studio</b>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0">
+          <label style="font-size:12px"><input id="cs_act_idle" type="checkbox" checked onchange="FRUXA_CHARACTER_STUDIO.setAction('idle',this.checked)"> Idle</label><label style="font-size:12px"><input id="cs_act_walk" type="checkbox"  onchange="FRUXA_CHARACTER_STUDIO.setAction('walk',this.checked)"> Walk</label><label style="font-size:12px"><input id="cs_act_talk" type="checkbox"  onchange="FRUXA_CHARACTER_STUDIO.setAction('talk',this.checked)"> Talk</label><label style="font-size:12px"><input id="cs_act_sitting" type="checkbox"  onchange="FRUXA_CHARACTER_STUDIO.setAction('sitting',this.checked)"> Sitting</label>
+        </div>
+        <canvas id="characterStudioPreview" width="360" height="380" style="width:100%;max-height:380px;object-fit:contain;background:#0b1224;border:1px solid #334155;border-radius:10px"></canvas>
+        <button class="btn btn-grn" style="width:100%;margin-top:9px" onclick="FRUXA_CHARACTER_STUDIO.addToLayer()">➕ Add to Layer</button>
+      </div>
+    </div>
+    <small style="display:block;color:#94a3b8;margin-top:8px">Parts ko yahan assemble karein; Animation Studio mein body-part editing nahi hoti.</small>
+  </div>
+</div>
+
+<script src="/char-rig.js"></script>
+<script src="/character-studio.js"></script><script src="/store-market.js"></script><script src="/nle-timeline.js"></script><script src="/export-8k.js"></script>
+<script>
+const _origSel = FRUXA_NLE.selectLayer.bind(FRUXA_NLE);
+FRUXA_NLE.selectLayer = function(i){
+  _origSel(i);
+  const t = this.tracks[i];
+  const hasSel = t && t.type !== "cam";
+  document.getElementById("selCtxBar").style.display = hasSel ? "grid" : "none";
+  document.getElementById("idleCamRow").style.display = hasSel ? "none" : "flex";
+};
+const _origDesel = FRUXA_NLE.deselectAll.bind(FRUXA_NLE);
+FRUXA_NLE.deselectAll = function(){
+  _origDesel();
+  document.getElementById("selCtxBar").style.display = "none";
+  document.getElementById("idleCamRow").style.display = "flex";
+};
+function fruxaOpenUpscale(){
+  const modal=document.getElementById("fruxaUpscaleModal");
+  const frame=document.getElementById("fruxaUpscaleFrame");
+  if(frame.src==="about:blank") frame.src=frame.dataset.src;
+  modal.style.display="grid";
+}
+function fruxaCloseUpscale(){
+  document.getElementById("fruxaUpscaleModal").style.display="none";
+}
+async function fruxaUpscaleAddToLayer(){
+  const frame=document.getElementById("fruxaUpscaleFrame");
+  try{
+    const doc=frame.contentDocument||frame.contentWindow.document;
+    const canvas=doc.getElementById("processCanvas");
+    if(!canvas||!canvas.width||!canvas.height) throw new Error("Pehle image upload karke upscale karein.");
+    const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("Upscaled image export nahi ho payi.")),"image/png"));
+    const label=doc.getElementById("fileName")?.textContent||"Fruxa_Upscaled";
+    const name=label.replace(/\\.[^.]+$/,"").replace(/[^a-zA-Z0-9_-]/g,"_")+"_8K.png";
+    const file=new File([blob],name,{type:"image/png"});
+    await FRUXA_NLE.addImageMedia({files:[file],value:""});
+    fruxaCloseUpscale();
+  }catch(e){
+    alert(e.message||"Image layer mein add nahi ho payi.");
+  }
+}
+function switchTab(t){
+  ["fla","img","vid","aud"].forEach(k=>{
+    document.getElementById("tab_"+k).style.display=(k===t)?"block":"none";
+    document.getElementById("nb_"+k).classList.toggle("act",k===t);
+  });
+  if(t==="aud" && window.FRUXA_2D_AUDIO) FRUXA_2D_AUDIO.renderList();
+}
+
+function fruxaShowHome(){
+  document.getElementById("editorShell").style.display="none";
+  document.getElementById("homePage").style.display="block";
+  fruxaLoadHomeDrafts();
+}
+function fruxaShowEditor(){
+  document.getElementById("homePage").style.display="none";
+  document.getElementById("editorShell").style.display="contents";
+  FRUXA_NLE.renderTracks(); FRUXA_NLE.requestDraw();
+}
+function fruxaCreateProject(){FRUXA_NLE.newProject();fruxaShowEditor();}
+async function fruxaBackHome(){
+  try{await FRUXA_NLE.flushSave();}catch(e){}
+  if(FRUXA_NLE.playing)FRUXA_NLE.togglePlay();
+  fruxaShowHome();
+}
+async function fruxaOpenDraft(id){
+  try{await FRUXA_NLE.restoreById(id);fruxaShowEditor();}
+  catch(e){alert("Draft open nahi ho paya. Dobara try karein.");}
+}
+function fruxaOpenDeletedProjects(){document.getElementById("deletedProjectsModal").style.display="grid";fruxaLoadHomeDrafts();}
+let fruxaPendingDeleteProjectId=null;
+function fruxaAskDeleteProject(id){fruxaPendingDeleteProjectId=id;document.getElementById("confirmDeleteProjectModal").style.display="grid";}
+function fruxaCancelDeleteProject(){fruxaPendingDeleteProjectId=null;document.getElementById("confirmDeleteProjectModal").style.display="none";}
+async function fruxaConfirmDeleteProject(){const id=fruxaPendingDeleteProjectId;if(!id)return;fruxaCancelDeleteProject();await fruxaHomeTrashAction(id,"delete");}
+
+async function fruxaHomeTrashAction(id,action){
+  const db=await FRUXA_NLE.openDB();
+  const d=await new Promise(resolve=>{const r=db.transaction("drafts","readonly").objectStore("drafts").get(id);r.onsuccess=()=>resolve(r.result);});
+  if(!d)return;
+  if(action==="restore"){delete d.deletedAt;}else{d.deletedAt=Date.now();}
+  await new Promise((resolve,reject)=>{const tx=db.transaction("drafts","readwrite");tx.objectStore("drafts").put(d);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  fruxaLoadHomeDrafts();
+}
+async function fruxaLoadHomeDrafts(){
+  const box=document.getElementById("homeDraftList"),trash=document.getElementById("homeTrashList");if(!box)return;
+  try{
+    const db=await FRUXA_NLE.openDB();
+    const all=await new Promise((resolve,reject)=>{const r=db.transaction("drafts","readonly").objectStore("drafts").getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);});
+    const now=Date.now(),expired=all.filter(d=>d.deletedAt&&now-d.deletedAt>=86400000);
+    if(expired.length)await new Promise((resolve,reject)=>{const tx=db.transaction("drafts","readwrite"),s=tx.objectStore("drafts");expired.forEach(d=>s.delete(d.id));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+    const active=all.filter(d=>!d.deletedAt).sort((a,b)=>(b.updated||0)-(a.updated||0));
+    const removed=all.filter(d=>d.deletedAt&&now-d.deletedAt<86400000).sort((a,b)=>b.deletedAt-a.deletedAt);
+    const render=d=>{
+      const title=(d.name||("Project "+d.id)).replace(/[&<>"]/g,"");
+      const id=String(d.id).replace(/[^a-zA-Z0-9_-]/g,"");
+      return '<div class="home-project"><img class="home-thumb" src="'+(d.thumb||"")+'"><div class="home-project-info"><b>'+title+'</b><small>'+(d.deletedAt?'Deleted · Restore within 1 day':'Draft · '+(d.dateStr||'Saved project'))+'</small></div>'+
+      (d.deletedAt?'<button class="home-open" onclick="fruxaHomeTrashAction(\''+id+'\',\'restore\')">Restore</button>':'<button class="home-open" onclick="fruxaOpenDraft(\''+id+'\')">Open</button><button class="home-open" style="background:#7f1d1d" onclick="fruxaAskDeleteProject(\''+id+'\')">Delete</button>')+'</div>';
+    };
+    box.innerHTML=active.length?active.map(render).join(""):'<div class="home-empty">Abhi koi project nahi hai. Create New Project dabakar shuru karein.</div>';
+    if(trash)trash.innerHTML=removed.length?removed.map(render).join(""):'<div class="home-empty">Koi deleted project nahi hai.</div>';
+  }catch(e){box.innerHTML='<div class="home-empty">Projects load nahi ho paaye.</div>';}
+}
+
+FRUXA_2D_AUTH.init();
+FRUXA_NLE.renderTracks();
+FRUXA_NLE.drawStage();
+fruxaShowHome();
+</script>
 </body>
 </html>
