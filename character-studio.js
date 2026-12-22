@@ -1,75 +1,97 @@
-/* Fruxa 2D — isolated Character Builder & Animator */
+/* Fruxa 2D — isolated Character Builder & Animator. Only this module is extended. */
 (function () {
-  const PARTS = ["head","body","armL","armR","legL","legR"];
+  const PARTS = [
+    ["head","Head"],["body","Body"],
+    ["eyeL","Left Eye"],["eyeR","Right Eye"],["mouth","Mouth"],["browL","Left Eyebrow"],["browR","Right Eyebrow"],
+    ["upperArmL","Left Upper Arm"],["upperArmR","Right Upper Arm"],["lowerArmL","Left Forearm"],["lowerArmR","Right Forearm"],["palmL","Left Palm"],["palmR","Right Palm"],
+    ["upperLegL","Left Upper Leg"],["upperLegR","Right Upper Leg"],["lowerLegL","Left Lower Leg"],["lowerLegR","Right Lower Leg"],["footL","Left Foot"],["footR","Right Foot"]
+  ];
   const STORE = "fruxa_character_studio_v1";
-  const state = { parts:{}, characters:[], selected:null, actions:new Set(["idle"]), previewFrame:0, timer:null };
+  const state = { parts:{}, transforms:{}, characters:[], selected:null, selectedPart:null, actions:new Set(["idle"]), previewFrame:0, timer:null, manual:{}, activePreset:{} };
   const $ = id => document.getElementById(id);
   const esc = s => String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  function load() { try { state.characters = JSON.parse(localStorage.getItem(STORE) || "[]"); } catch (_) { state.characters=[]; } }
-  function persist() { try { localStorage.setItem(STORE, JSON.stringify(state.characters)); } catch (_) { alert("Storage full. Character save nahi ho paya."); } }
-  function actionName() {
-    const a = state.actions;
-    if (a.has("walk") && a.has("talk")) return "walk_talk";
-    if (a.has("sitting")) return "sitting";
-    if (a.has("walk")) return "walk";
-    if (a.has("talk")) return "talk";
-    return "idle";
+  const defaults = () => Object.fromEntries(PARTS.map(([k])=>[k,{x:0,y:0,sx:1,sy:1,rot:0}]));
+  function load(){try{state.characters=JSON.parse(localStorage.getItem(STORE)||"[]");}catch(_){state.characters=[];}}
+  function persist(){try{localStorage.setItem(STORE,JSON.stringify(state.characters));}catch(_){alert("Storage full. Character save nahi ho paya.");}}
+  function open(){const m=$("characterStudioModal");if(!m)return;m.style.display="grid";render();preview();}
+  function close(){$("characterStudioModal").style.display="none";}
+  function upload(part,input){
+    const f=input.files&&input.files[0];if(!f)return;
+    if(!f.type.startsWith("image/"))return alert("Image file upload karein.");
+    const reader=new FileReader();reader.onload=()=>{state.parts[part]=reader.result;renderParts();preview();};reader.readAsDataURL(f);
   }
-  function open() { $("characterStudioModal").style.display="grid"; render(); preview(); }
-  function close() { $("characterStudioModal").style.display="none"; }
-  function upload(part, input) {
-    const f=input.files && input.files[0]; if(!f) return;
-    const reader=new FileReader();
-    reader.onload=()=>{ state.parts[part]=reader.result; const l=$("cs_"+part); if(l) l.textContent="✓ "+part; preview(); };
-    reader.readAsDataURL(f);
+  function selectPart(part){state.selectedPart=part;renderParts();preview();}
+  function setTransform(key,val){if(!state.selectedPart)return;const p=state.selectedPart;state.transforms[p]=state.transforms[p]||{x:0,y:0,sx:1,sy:1,rot:0};state.transforms[p][key]=+val;const out=$("cs_val_"+key);if(out)out.textContent=(key==="sx"||key==="sy"?Number(val).toFixed(2)+"x":key==="rot"?val+"°":val+"px");preview();}
+  function renderParts(){
+    const host=$("cs_partsPlus");if(!host)return;
+    const groups=[["Head & Face",["head","eyeL","eyeR","mouth","browL","browR"]],["Body",["body"]],["Arms",["upperArmL","lowerArmL","palmL","upperArmR","lowerArmR","palmR"]],["Legs & Feet",["upperLegL","lowerLegL","footL","upperLegR","lowerLegR","footR"]]];
+    host.innerHTML=groups.map(([name,keys])=>'<section style="margin:8px 0;padding:8px;border:1px solid #334155;border-radius:9px"><b style="color:#7dd3fc">'+name+'</b><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px">'+keys.map(k=>{const label=PARTS.find(p=>p[0]===k)[1];return '<div><button class="btn '+(state.selectedPart===k?"btn-grn":"")+'" style="width:100%;font-size:10px;justify-content:center" onclick="FRUXA_CHARACTER_STUDIO.selectPart(\''+k+'\')">'+(state.parts[k]?"✓ ":"＋ ")+label+'</button><label style="display:block;font-size:10px;color:#cbd5e1;margin-top:3px">Upload <input type="file" accept="image/*" style="width:100%;font-size:9px" onchange="FRUXA_CHARACTER_STUDIO.upload(\''+k+'\',this)"></label></div>';}).join("")+'</div></section>').join("");
+    const selected=state.selectedPart, t=selected?(state.transforms[selected]||{x:0,y:0,sx:1,sy:1,rot:0}):null;
+    const panel=$("cs_transformPlus");if(!panel)return;
+    if(!selected){panel.innerHTML='<small style="color:#94a3b8">Part select karein. Sirf selected part edit hoga.</small>';return;}
+    panel.innerHTML='<b>Selected: '+esc(PARTS.find(p=>p[0]===selected)[1])+'</b>'+[["x","Left / Right",-180,180,1],["y","Up / Down",-180,180,1],["sx","Width / Size",0.2,3,0.05],["sy","Height / Size",0.2,3,0.05],["rot","Rotate",-180,180,1]].map(([k,l,min,max,step])=>'<label style="display:block;font-size:11px;margin:5px 0">'+l+' <span id="cs_val_'+k+'">'+(k==="sx"||k==="sy"?t[k].toFixed(2)+"x":k==="rot"?t[k]+"°":t[k]+"px")+'</span><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+t[k]+'" style="width:100%" oninput="FRUXA_CHARACTER_STUDIO.setTransform(\''+k+'\',this.value)"></label>').join("")+'<button class="btn" style="width:100%" onclick="FRUXA_CHARACTER_STUDIO.resetPart()">Reset selected part</button>';
   }
-  function imgFrom(src) { return new Promise(resolve=>{ if(!src) return resolve(null); const im=new Image(); im.onload=()=>resolve(im); im.onerror=()=>resolve(null); im.src=src; }); }
-  async function makeRig(ch) {
-    const parts={};
-    for(const p of PARTS) parts[p]=await imgFrom(ch.parts[p]);
-    return {parts};
+  function resetPart(){if(!state.selectedPart)return;state.transforms[state.selectedPart]={x:0,y:0,sx:1,sy:1,rot:0};renderParts();preview();}
+  function ensureUI(){
+    const modal=$("characterStudioModal"),grid=modal&&modal.querySelector(".md > div:nth-child(2)");if(!grid||$("cs_partsPlus"))return;
+    const left=grid.firstElementChild;
+    const box=document.createElement("div");box.innerHTML='<div style="margin-top:12px"><h4 style="margin:6px 0;color:#7dd3fc">Detailed Parts Builder</h4><div id="cs_partsPlus"></div><div id="cs_transformPlus" style="padding:9px;border:1px solid #38bdf8;border-radius:9px;margin-top:8px"></div></div>';
+    left.appendChild(box);
+    const right=grid.lastElementChild;
+    const anim=document.createElement("div");anim.innerHTML='<div style="margin-top:12px;border-top:1px solid #334155;padding-top:9px"><b>Animation Presets (10 each)</b><div id="cs_presetsPlus"></div><div style="margin-top:8px"><b>Manual Animation</b><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'arms\',\'swing\')">Arm swing</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'legs\',\'step\')">Leg step</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'mouth\',\'talk\')">Mouth move</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'eyes\',\'blink\')">Blink</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'brows\',\'raise\')">Eyebrow raise</button><button class="btn btn-red" onclick="FRUXA_CHARACTER_STUDIO.manualClear()">Clear manual</button></div><small style="color:#94a3b8">Manual controls add independent part movement to preview.</small></div></div>';
+    right.appendChild(anim);
   }
-  function draw(rig, action, frame) {
-    const c=$("characterStudioPreview"); if(!c) return;
-    const x=c.getContext("2d"); x.clearRect(0,0,c.width,c.height);
-    x.fillStyle="#0b1224"; x.fillRect(0,0,c.width,c.height);
-    if(window.FRUXA_RIG) FRUXA_RIG.drawRig(x,rig,action,frame,180,190,1.35,0,1);
-    else { x.fillStyle="#fff"; x.fillText("Rig module loading…",20,25); }
+  const categories={Legs:["step","stride","kick","bend","lift","cross","stretch","march","shuffle","bounce"],Hands:["swing","wave","reach","raise","point","clap","hold","open","close","rotate"],Mouth:["viseme-A","viseme-E","viseme-I","viseme-O","viseme-U","small-talk","wide-talk","smile-talk","frown-talk","lip-sync"],Eyes:["blink-soft","blink-fast","blink-double","wink-left","wink-right","squint","wide-open","look-left","look-right","natural-blink"],Eyebrows:["raise","lower","left-up","right-up","both-up","frown","surprised","angry","sad","expressive"]};
+  function renderPresets(){
+    const host=$("cs_presetsPlus");if(!host)return;
+    host.innerHTML=Object.entries(categories).map(([cat,items])=>'<details style="margin:5px 0"><summary style="cursor:pointer;color:#c4b5fd">'+cat+' — 10 animations</summary><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:5px">'+items.map((v,i)=>'<button class="btn '+(state.activePreset[cat]===v?"btn-grn":"")+'" style="font-size:10px" onclick="FRUXA_CHARACTER_STUDIO.playPreset(\''+cat+'\',\''+v+'\')">'+(i+1)+'. '+v+'</button>').join("")+'</div><button class="btn btn-red" style="margin-top:4px" onclick="FRUXA_CHARACTER_STUDIO.stopPreset(\''+cat+'\')">Stop '+cat+'</button></details>').join("")+'<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin-top:8px">'+["Normal Idle","Idle + Talk","Normal Sitting","Sitting + Talk","Normal Walk","Fast Walk","Normal Run","Fast Run"].map(v=>'<button class="btn" onclick="FRUXA_CHARACTER_STUDIO.setMode(\''+v+'\')">'+v+'</button>').join("")+'</div>';
   }
-  async function preview() {
-    const ch=state.characters.find(v=>v.id===state.selected);
-    const source=ch ? ch.parts : state.parts;
-    const rig=await makeRig({parts:source});
-    draw(rig,actionName(),state.previewFrame++);
+  function playPreset(cat,v){state.activePreset[cat]=v;renderPresets();preview();}
+  function stopPreset(cat){delete state.activePreset[cat];renderPresets();preview();}
+  function setMode(v){state.mode=v;state.actions.clear();if(/Sitting/.test(v))state.actions.add("sitting");else if(/Walk/.test(v)||/Run/.test(v))state.actions.add("walk");else state.actions.add("idle");if(/Talk/.test(v))state.actions.add("talk");render();preview();}
+  function manualSet(k,v){state.manual[k]=v;preview();}
+  function manualClear(){state.manual={};preview();}
+  function render(){
+    const list=$("cs_characterList");if(list)list.innerHTML=state.characters.length?state.characters.map(ch=>'<button class="btn '+(ch.id===state.selected?"btn-grn":"")+'" style="width:100%;margin:3px 0;text-align:left" onclick="FRUXA_CHARACTER_STUDIO.select(\''+ch.id+'\')">'+esc(ch.name)+'</button>').join(""):'<small style="color:#94a3b8">Abhi saved character nahi hai.</small>';
+    ["idle","walk","talk","sitting"].forEach(a=>{const el=$("cs_act_"+a);if(el)el.checked=state.actions.has(a);});
+    renderParts();renderPresets();
   }
-  function render() {
-    const list=$("cs_characterList");
-    list.innerHTML=state.characters.length ? state.characters.map(ch=>'<button class="btn '+(ch.id===state.selected?'btn-grn':'')+'" style="width:100%;margin:3px 0;text-align:left" onclick="FRUXA_CHARACTER_STUDIO.select(\''+ch.id+'\')">'+esc(ch.name)+'</button>').join("") : '<small style="color:#94a3b8">Abhi saved character nahi hai.</small>';
-    PARTS.forEach(p=>{ const l=$("cs_"+p); if(l) l.textContent=state.parts[p]?"✓ "+p:p; });
-    ["idle","walk","talk","sitting"].forEach(a=>{const el=$("cs_act_"+a); if(el) el.checked=state.actions.has(a);});
+  function save(){
+    const name=(($("cs_name")&&$("cs_name").value)||"My Character").trim();
+    if(!PARTS.some(([p])=>state.parts[p]))return alert("Pehle character ke parts upload karein.");
+    const ch={id:"cs_"+Date.now(),name,parts:{...state.parts},transforms:JSON.parse(JSON.stringify(state.transforms))};
+    state.characters.push(ch);state.selected=ch.id;persist();render();preview();
   }
-  function save() {
-    const name=($("cs_name").value||"My Character").trim();
-    if(!PARTS.some(p=>state.parts[p])) return alert("Pehle character ke body parts upload karein.");
-    const ch={id:"cs_"+Date.now(),name,parts:{...state.parts}};
-    state.characters.push(ch); state.selected=ch.id; persist(); render(); preview();
+  function select(id){const ch=state.characters.find(v=>v.id===id);if(!ch)return;state.selected=id;state.parts={...ch.parts};state.transforms=ch.transforms||defaults();state.selectedPart=null;render();preview();}
+  function setAction(a,on){if(on)state.actions.add(a);else state.actions.delete(a);if(!state.actions.size)state.actions.add("idle");if(a!=="idle"&&on)state.actions.delete("idle");render();preview();}
+  function imgFrom(src){return new Promise(resolve=>{if(!src)return resolve(null);const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=src;});}
+  async function makeRig(ch){const parts={};for(const [p] of PARTS)parts[p]=await imgFrom(ch.parts[p]);return {parts,transforms:ch.transforms||state.transforms||{}};}
+  function draw(rig,frame){
+    const c=$("characterStudioPreview");if(!c)return;const x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);x.fillStyle="#0b1224";x.fillRect(0,0,c.width,c.height);
+    const t=frame*.12, mode=state.mode||"Normal Idle", walk=/Walk|Run/.test(mode)||state.actions.has("walk"), sit=/Sitting/.test(mode)||state.actions.has("sitting"), talk=/Talk/.test(mode)||state.actions.has("talk");
+    const fast=/Fast/.test(mode), speed=fast?1.8:1, bob=walk?Math.abs(Math.sin(t*speed))*8:sit?3:Math.sin(t*.5)*2;
+    const coords={body:[180,175,92,112],head:[180,85,90,90],eyeL:[161,82,15,10],eyeR:[199,82,15,10],mouth:[180,119,22,12],browL:[161,65,22,7],browR:[199,65,22,7],upperArmL:[119,166,28,65],upperArmR:[241,166,28,65],lowerArmL:[112,225,24,58],lowerArmR:[248,225,24,58],palmL:[110,280,30,28],palmR:[250,280,30,28],upperLegL:[158,286,34,62],upperLegR:[202,286,34,62],lowerLegL:[158,342,30,62],lowerLegR:[202,342,30,62],footL:[150,393,48,22],footR:[202,393,48,22]};
+    const order=["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","eyeR","browL","browR","mouth"];
+    for(const key of order){const im=rig.parts[key];if(!im)continue;const base=coords[key],tr=rig.transforms[key]||{x:0,y:0,sx:1,sy:1,rot:0};let [cx,cy,w,h]=base;cx+=tr.x||0;cy+=tr.y||0;
+      let dx=0,dy=0,rot=(tr.rot||0)*Math.PI/180;
+      if(key.includes("Leg")||key.startsWith("foot")){if(walk)rot+=Math.sin(t*speed+(key.endsWith("L")?0:Math.PI))*(fast?.65:.42);if(sit)rot+=key.endsWith("L")?-.65:.65;}
+      if(key.toLowerCase().includes("arm")||key.startsWith("palm")){if(walk)rot+=Math.sin(t*speed+(key.endsWith("L")?Math.PI:0))*.35;if(talk&&key.toLowerCase().includes("arm"))rot+=Math.sin(t*1.7)*.16;}
+      if(key==="mouth"&&talk){h*=.5+Math.abs(Math.sin(t*2.4))*1.6;}
+      if((key==="eyeL"||key==="eyeR")&&state.activePreset.Eyes){if(/blink|wink|squint/.test(state.activePreset.Eyes)&&Math.sin(t*4)>.72)h*=.12;}
+      if(key.startsWith("brow")&&state.activePreset.Eyebrows){if(/raise|surpris/.test(state.activePreset.Eyebrows))dy=-5;if(/lower|angry|frown/.test(state.activePreset.Eyebrows))dy=5;}
+      if(state.manual.legs&&key.includes("Leg"))rot+=Math.sin(t*2)*.35;if(state.manual.arms&&key.toLowerCase().includes("arm"))rot+=Math.sin(t*2)*.4;if(state.manual.mouth&&key==="mouth")h*=.5+Math.abs(Math.sin(t*3))*1.5;if(state.manual.eyes&&key.startsWith("eye")&&Math.sin(t*3)>.6)h*=.1;if(state.manual.brows&&key.startsWith("brow"))dy=-6;
+      x.save();x.translate(cx,cy+bob+dy);x.rotate(rot);x.scale(tr.sx||1,tr.sy||1);x.drawImage(im,-w/2,-h/2,w,h);x.restore();
+    }
   }
-  function select(id) { state.selected=id; const ch=state.characters.find(v=>v.id===id); if(ch) state.parts={...ch.parts}; render(); preview(); }
-  function setAction(a,on) { if(on) state.actions.add(a); else state.actions.delete(a); if(!state.actions.size) state.actions.add("idle"); if(a!=="idle" && on) state.actions.delete("idle"); render(); preview(); }
-  async function addToLayer() {
-    const ch=state.characters.find(v=>v.id===state.selected) || {id:"temp_"+Date.now(),name:($("cs_name").value||"Character"),parts:{...state.parts}};
-    if(!PARTS.some(p=>ch.parts[p])) return alert("Pehle character ke parts upload/save karein.");
-    const rig=await makeRig(ch);
-    const n=window.FRUXA_NLE;
-    if(!n || !Array.isArray(n.tracks)) return alert("Fruxa timeline abhi ready nahi hai.");
-    n.tracks.push({id:"cs_layer_"+Date.now(),type:"char",label:"🧍 "+ch.name,item:{name:ch.name,rig,action:actionName(),frames:240},start:+(n.curSec||0).toFixed(1),dur:10,x:960,y:540,scale:1,rot:0,flipX:1,chroma:"none",blend:"source-over",animIn:"none",animLoop:"none",animOut:"none",cropMask:"none",cropW:1,cropH:1,speed:1,pingPong:false,fxBright:100,fxCont:100,fxSat:100,fxBlur:0,opacity:1,keyframes:{}});
-    n.selIdx=n.tracks.length-1; n.syncTimelineEnd(); n.queueSave(); n.renderTracks(); n.requestDraw(); close();
+  async function preview(){const ch=state.characters.find(v=>v.id===state.selected);const rig=await makeRig({parts:ch?ch.parts:state.parts,transforms:ch?ch.transforms:state.transforms});draw(rig,state.previewFrame++);}
+  async function addToLayer(){
+    const ch=state.characters.find(v=>v.id===state.selected)||{id:"temp_"+Date.now(),name:(($("cs_name")&&$("cs_name").value)||"Character"),parts:{...state.parts},transforms:JSON.parse(JSON.stringify(state.transforms))};
+    if(!PARTS.some(([p])=>ch.parts[p]))return alert("Pehle character ke parts upload/save karein.");
+    const rig=await makeRig(ch),n=window.FRUXA_NLE;if(!n||!Array.isArray(n.tracks))return alert("Fruxa timeline abhi ready nahi hai.");
+    n.tracks.push({id:"cs_layer_"+Date.now(),type:"char",label:"🧍 "+ch.name,item:{name:ch.name,rig,action:state.actions.has("talk")?"talk":state.actions.has("walk")?"walk":"idle",frames:240},start:+(n.curSec||0).toFixed(1),dur:10,x:960,y:540,scale:1,rot:0,flipX:1,chroma:"none",blend:"source-over",animIn:"none",animLoop:"none",animOut:"none",cropMask:"none",cropW:1,cropH:1,speed:1,pingPong:false,fxBright:100,fxCont:100,fxSat:100,fxBlur:0,opacity:1,keyframes:{}});
+    n.selIdx=n.tracks.length-1;n.syncTimelineEnd();n.queueSave();n.renderTracks();n.requestDraw();close();
   }
-  function init() {
-    load();
-    if(!$("characterStudioModal")) return;
-    if(!state.timer) state.timer=setInterval(()=>{if($("characterStudioModal").style.display==="grid") preview();},120);
-  }
-  window.FRUXA_CHARACTER_STUDIO={open,close,upload,save,select,setAction,addToLayer};
-  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init); else init();
+  function init(){load();ensureUI();render();if(!state.timer)state.timer=setInterval(()=>{if($("characterStudioModal")&&$("characterStudioModal").style.display==="grid")preview();},120);}
+  window.FRUXA_CHARACTER_STUDIO={open,close,upload,save,select,setAction,addToLayer,selectPart,setTransform,resetPart,playPreset,stopPreset,setMode,manualSet,manualClear};
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
