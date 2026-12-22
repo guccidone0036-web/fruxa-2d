@@ -166,9 +166,17 @@ window.FRUXA_NLE = {
         r.onsuccess = () => res(r.result || []);
         r.onerror = () => res([]);
       });
-      all.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+      const now = Date.now();
+      const expired = all.filter(d => d.deletedAt && now - d.deletedAt >= 86400000);
+      if (expired.length) await new Promise(resolve => {
+        const tx = db.transaction("drafts", "readwrite");
+        expired.forEach(d => tx.objectStore("drafts").delete(d.id));
+        tx.oncomplete = resolve;
+      });
+      const active = all.filter(d => !d.deletedAt);
+      active.sort((a, b) => (b.updated || 0) - (a.updated || 0));
       if (box) {
-        box.innerHTML = all.length ? all.map(d => `
+        box.innerHTML = active.length ? active.map(d => `
           <div style="background:#0f172a;border:1px solid #38bdf8;border-radius:12px;padding:7px;margin-bottom:7px;display:flex;align-items:center;gap:8px">
             <img src="${d.thumb || ''}" style="width:72px;height:42px;object-fit:cover;border-radius:7px;background:#020617;border:1px solid #334155">
             <div style="flex:1;min-width:0">
@@ -193,10 +201,15 @@ window.FRUXA_NLE = {
   },
   delDraft: async function (id) {
     const db = await this.openDB();
-    await new Promise(res => {
+    await new Promise((resolve, reject) => {
       const tx = db.transaction("drafts", "readwrite");
-      tx.objectStore("drafts").delete(id);
-      tx.oncomplete = res;
+      const store = tx.objectStore("drafts");
+      const req = store.get(id);
+      req.onsuccess = () => {
+        if (req.result) { req.result.deletedAt = Date.now(); store.put(req.result); }
+      };
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
     });
     this.openHistory();
   },
