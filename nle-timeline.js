@@ -14,7 +14,7 @@ window.FRUXA_NLE = {
   saveTimer: null,
   drawQueued: false,
   chromaCvs: document.createElement("canvas"),
-  projId: "proj_" + Date.now(),
+  projId: (() => { try { return localStorage.getItem("fruxa_nle_proj_id") || ("proj_" + Date.now()); } catch (e) { return "proj_" + Date.now(); } })(),
   dragInfo: null,
   fmtClock: function (s) {
     const m = Math.floor(s / 60);
@@ -131,6 +131,7 @@ window.FRUXA_NLE = {
   applySnap: function (d) {
     if (!d) return;
     this.projId = d.id || ("proj_" + Date.now());
+    try { localStorage.setItem("fruxa_nle_proj_id", this.projId); } catch (e) {}
     this.tracks = (d.tracks || []).map(t => {
       let item = null;
       if (t.imgSrc) {
@@ -192,6 +193,7 @@ window.FRUXA_NLE = {
   },
   newProject: function () {
     this.projId = "proj_" + Date.now();
+    try { localStorage.setItem("fruxa_nle_proj_id", this.projId); } catch (e) {}
     this.tracks = [];
     this.selIdx = -1;
     this.curSec = 0;
