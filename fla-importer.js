@@ -100,6 +100,31 @@ window.FRUXA_FLA = {
     if (tab) tab.style.display = "none";
   },
 
+  restoreLiveCharacter: async function (data, label) {
+    const rawXmlMap = data.rawXmlMap || {}, symIndex = data.symIndex || {}, symCache = {}, bitmapsMap = {}, rawImgs = [];
+    await Promise.all(Object.keys(data.bitmaps || {}).map(async path => {
+      const im = new Image(), bytes = new Uint8Array(data.bitmaps[path]);
+      const url = URL.createObjectURL(new Blob([bytes], { type: /\.png$/i.test(path) ? "image/png" : "image/jpeg" }));
+      im.src = url;
+      await new Promise(resolve => { if (im.complete && im.naturalWidth) resolve(); else { im.onload = resolve; im.onerror = resolve; } });
+      URL.revokeObjectURL(url); bitmapsMap[path.split("/").pop()] = im; rawImgs.push(im);
+    }));
+    const mainTl = data.domXml ? FRUXA_FLA_PARSER.parseTimelineXml(data.domXml) : null;
+    const firstSymKey = Object.keys(rawXmlMap)[0] || "", animLen = data.animLen || (mainTl ? mainTl.maxF : 60);
+    const box = this.computeAutoBox(mainTl);
+    const livePlayer = { isLiveFla: true, maxF: animLen, persistData: data,
+      drawAt: (c, localF, iw, ih) => {
+        c.save(); const k = (iw / 650) * box.sc; c.scale(k, k); c.translate(box.ox, box.oy);
+        let drew = mainTl ? this.renderTimelineAt(mainTl, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0) : false;
+        if (!drew && firstSymKey) { const fs = this.resolveSym(firstSymKey, rawXmlMap, symCache, symIndex); if (fs) drew = this.renderTimelineAt(fs, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0); }
+        if (!drew && rawImgs.length) { const im = rawImgs[Math.floor(localF / 3) % rawImgs.length]; if (im && im.complete && im.naturalWidth) c.drawImage(im, -300, -300, 600, 600); }
+        c.restore();
+      }
+    };
+    const thumb = new Image(); thumb.src = data.thumbSrc || "";
+    return { name: label || data.name || "FLA Character", img: thumb, liveFla: livePlayer, animFrames: [], frames: Math.max(60, animLen) };
+  },
+
   confirmAddToLayer: function () {
     if (!this.pendingChar) return;
     this.library.push(this.pendingChar);
@@ -172,24 +197,17 @@ window.FRUXA_FLA = {
         }
         const thumbImg = new Image(); thumbImg.src = thumbCvs.toDataURL();
 
+        const persistData = {
+          name: cleanName, domXml, rawXmlMap, symIndex, animLen, thumbSrc: thumbImg.src,
+          bitmaps: Object.fromEntries(Object.entries(rawMap).filter(([path,val]) => val instanceof Uint8Array && /\.(png|jpg|jpeg|webp)$/i.test(path)).map(([path,val]) => [path, Array.from(val)]))
+        };
         const livePlayer = {
-          isLiveFla: true, maxF: animLen,
+          isLiveFla: true, maxF: animLen, persistData,
           drawAt: (c, localF, iw, ih) => {
-            c.save();
-            const k = (iw / 650) * box.sc;
-            c.scale(k, k);
-            c.translate(box.ox, box.oy);
+            c.save(); const k = (iw / 650) * box.sc; c.scale(k, k); c.translate(box.ox, box.oy);
             let drew = mainTl ? this.renderTimelineAt(mainTl, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0) : false;
-            if (!drew && firstSymKey) {
-              const fs = this.resolveSym(firstSymKey, rawXmlMap, symCache, symIndex);
-              if (fs) drew = this.renderTimelineAt(fs, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0);
-            }
-            if (!drew && rawImgs.length) {
-              const fallbackImg = rawImgs[Math.floor(localF / 3) % rawImgs.length];
-              if (fallbackImg && fallbackImg.complete && fallbackImg.naturalWidth > 0) {
-                c.drawImage(fallbackImg, -300, -300, 600, 600);
-              }
-            }
+            if (!drew && firstSymKey) { const fs = this.resolveSym(firstSymKey, rawXmlMap, symCache, symIndex); if (fs) drew = this.renderTimelineAt(fs, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0); }
+            if (!drew && rawImgs.length) { const im = rawImgs[Math.floor(localF / 3) % rawImgs.length]; if (im && im.complete && im.naturalWidth > 0) c.drawImage(im, -300, -300, 600, 600); }
             c.restore();
           }
         };
