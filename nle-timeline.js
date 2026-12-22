@@ -287,11 +287,15 @@ window.FRUXA_NLE = {
       const vid = document.createElement("video");
       vid.src = URL.createObjectURL(f);
       vid.muted = true; vid.playsInline = true; vid.preload = "auto";
-      const rd = new FileReader();
-      rd.onload = () => { vid.dataset.fruxaData = String(rd.result || ""); };
-      rd.readAsDataURL(f);
-      vid.onloadedmetadata = () => {
-        this.videosLib.push({ name: f.name, vid, dur: Math.max(2, +(vid.duration || 5).toFixed(1)), srcData: vid.dataset.fruxaData || "" });
+      const dataPromise = new Promise(resolve => {
+        const rd = new FileReader();
+        rd.onload = () => resolve(String(rd.result || ""));
+        rd.onerror = () => resolve("");
+        rd.readAsDataURL(f);
+      });
+      vid.onloadedmetadata = async () => {
+        const srcData = await dataPromise;
+        this.videosLib.push({ name: f.name, vid, dur: Math.max(2, +(vid.duration || 5).toFixed(1)), srcData });
         this.renderMediaLists();
       };
     });
@@ -343,7 +347,7 @@ window.FRUXA_NLE = {
     else if (type === "vid") { item = this.videosLib[libIdx]; dur = item ? item.dur : 5.0; }
     this.tracks.push({
       id: "trk_" + Date.now() + Math.random(),
-      type, label, item: item && type === "vid" ? { ...item, srcData: item.srcData || item.vid.dataset.fruxaData || "" } : item,
+      type, label, item: item && type === "vid" ? { ...item, srcData: item.srcData || "" } : item,
       start: +this.curSec.toFixed(1),
       dur, x: 960, y: 540, scale: 1, rot: 0, flipX: 1,
       chroma: "none", blend: "source-over",
