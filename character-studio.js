@@ -40,24 +40,51 @@
     const left=grid.firstElementChild;
     const box=document.createElement("div");box.innerHTML='<div style="margin-top:12px"><h4 style="margin:6px 0;color:#7dd3fc">Detailed Parts Builder</h4><div id="cs_partsPlus"></div><div id="cs_transformPlus" style="padding:9px;border:1px solid #38bdf8;border-radius:9px;margin-top:8px"></div></div>';
     left.appendChild(box);
-    grid.style.alignItems="start";
+    grid.style.display="flex";
+    grid.style.flexDirection="column";
+    grid.style.alignItems="stretch";
+    grid.style.gap="12px";
     grid.style.overflow="visible";
+    const left=grid.firstElementChild;
     const right=grid.lastElementChild;
     const canvas=$("characterStudioPreview");
     const addButton=right&&right.querySelector('button[onclick*="addToLayer"]');
-    if(canvas&&addButton&&!$("cs_stickyPreview")){
+    const stage=document.createElement("div");
+    stage.id="cs_centerStage";
+    stage.style.cssText="width:100%;display:flex;flex-direction:column;align-items:center;gap:12px";
+    if(canvas){
       const sticky=document.createElement("div");
       sticky.id="cs_stickyPreview";
-      sticky.style.cssText="position:sticky;top:8px;z-index:5;align-self:start;background:#0b1224;padding:8px;border:1px solid #334155;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)";
-      right.insertBefore(sticky,canvas);
+      sticky.style.cssText="width:min(100%,760px);margin:0 auto;display:flex;flex-direction:column;align-items:center;background:#0b1224;padding:10px;border:1px solid #334155;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)";
       sticky.appendChild(canvas);
-      const transformPanel=$("cs_transformPlus");
-      if(transformPanel) sticky.appendChild(transformPanel);
-      sticky.appendChild(addButton);
-      canvas.style.maxHeight="min(36vh,320px)";
+      canvas.style.display="block";
+      canvas.style.width="100%";
+      canvas.style.maxHeight="min(52vh,480px)";
+      canvas.style.objectFit="contain";
+      stage.appendChild(sticky);
+      if(addButton)sticky.appendChild(addButton);
     }
-    const anim=document.createElement("div");anim.innerHTML='<div style="margin-top:12px;border-top:1px solid #334155;padding-top:9px"><b>Animation Presets (10 each)</b><div id="cs_presetsPlus"></div><div style="margin-top:8px"><b>Manual Animation</b><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'arms\',\'swing\')">Arm swing</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'legs\',\'step\')">Leg step</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'mouth\',\'talk\')">Mouth move</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'eyes\',\'blink\')">Blink</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'brows\',\'raise\')">Eyebrow raise</button><button class="btn btn-red" onclick="FRUXA_CHARACTER_STUDIO.manualClear()">Clear manual</button></div><small style="color:#94a3b8">Manual controls add independent part movement to preview.</small></div></div>';
-    anim.style.cssText="margin-top:12px;max-height:none;overflow:visible;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";left.appendChild(anim);
+    const bodyRow=document.createElement("section");
+    bodyRow.style.cssText="width:100%;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";
+    bodyRow.innerHTML='<b style="display:block;margin-bottom:8px">Body Parts</b>';
+    const bodyBuilder=left.querySelector("#cs_partsPlus")?.parentElement?.parentElement;
+    if(bodyBuilder)bodyRow.appendChild(bodyBuilder);
+    const transformPanel=$("cs_transformPlus");
+    if(transformPanel)bodyRow.appendChild(transformPanel);
+    stage.appendChild(bodyRow);
+    const animationRow=document.createElement("section");
+    animationRow.style.cssText="width:100%;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";
+    animationRow.innerHTML='<b style="display:block;margin-bottom:8px">Animations</b><div id="cs_presetsPlus"></div>';
+    stage.appendChild(animationRow);
+    const manualRow=document.createElement("section");
+    manualRow.style.cssText="width:100%;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";
+    manualRow.innerHTML='<b style="display:block;margin-bottom:8px">Manually Animations</b><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\\'arms\\',\\'swing\\')">Arm swing</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\\'legs\\',\\'step\\')">Leg step</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\\'mouth\\',\\'talk\\')">Mouth move</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\\'eyes\\',\\'blink\\')">Blink</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\\'brows\\',\\'raise\\')">Eyebrow raise</button><button class="btn btn-red" onclick="FRUXA_CHARACTER_STUDIO.manualClear()">Clear manual</button></div><small style="display:block;color:#94a3b8;margin-top:6px">Manual controls add independent part movement to preview.</small>';
+    stage.appendChild(manualRow);
+    grid.insertBefore(stage,right);
+    if(left)left.style.width="100%";
+    if(right)right.style.display="none";
+    if(left)left.style.display="none";
+
   }
   const categories={Legs:["step","stride","kick","bend","lift","cross","stretch","march","shuffle","bounce"],Hands:["swing","wave","reach","raise","point","clap","hold","open","close","rotate"],Mouth:["viseme-A","viseme-E","viseme-I","viseme-O","viseme-U","small-talk","wide-talk","smile-talk","frown-talk","lip-sync"],Eyes:["blink-soft","blink-fast","blink-double","wink-left","wink-right","squint","wide-open","look-left","look-right","natural-blink"],Eyebrows:["raise","lower","left-up","right-up","both-up","frown","surprised","angry","sad","expressive"]};
   function renderPresets(){
