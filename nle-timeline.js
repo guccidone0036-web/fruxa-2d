@@ -1043,6 +1043,46 @@ window.FRUXA_NLE = {
     if (cvs.width !== 1280) { cvs.width = 1280; cvs.height = 720; }
     this.drawStageTo(cvs.getContext("2d", { alpha: false }), 1280, 720, this.curSec);
   },
+  clipPointerDown: function (e, index) {
+    const t = this.tracks[index];
+    if (!t || t.type === "cam" || t.type === "bg") return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.selectLayer(index);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const edge = Math.min(22, Math.max(10, rect.width * 0.18));
+    const localX = e.clientX - rect.left;
+    const mode = localX <= edge ? "left" : (localX >= rect.width - edge ? "right" : "move");
+    this._clipPointer = { index, mode, pointerId: e.pointerId, startX: e.clientX,
+      originalStart: t.start || 0, originalDur: t.dur || 0,
+      trackWidth: document.getElementById("nleTracks").getBoundingClientRect().width };
+    if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.style.touchAction = "none";
+  },
+  clipPointerMove: function (e) {
+    const d = this._clipPointer;
+    if (!d || e.pointerId !== d.pointerId) return;
+    e.preventDefault(); e.stopPropagation();
+    const t = this.tracks[d.index];
+    if (!t) return;
+    const delta = ((e.clientX - d.startX) / Math.max(1, d.trackWidth)) * this.totalSec;
+    const minDur = 0.1;
+    if (d.mode === "move") t.start = Math.max(0, d.originalStart + delta);
+    else if (d.mode === "left") {
+      const end = d.originalStart + d.originalDur;
+      t.start = Math.max(0, Math.min(end - minDur, d.originalStart + delta));
+      t.dur = end - t.start;
+    } else t.dur = Math.max(minDur, d.originalDur + delta);
+    const el = e.currentTarget;
+    el.style.left = (t.start / this.totalSec) * 100 + "%";
+    el.style.width = Math.max(0.5, (t.dur / this.totalSec) * 100) + "%";
+  },
+  clipPointerUp: function (e) {
+    const d = this._clipPointer;
+    if (!d || (e.pointerId !== undefined && e.pointerId !== d.pointerId)) return;
+    this._clipPointer = null;
+    this.syncTimelineEnd(); this.queueSave(); this.renderTracks(); this.requestDraw();
+  },
   renderTracks: function () {
     const box = document.getElementById("nleTracks");
     if (!box) return;
@@ -1063,8 +1103,10 @@ window.FRUXA_NLE = {
         return `<span style="position:absolute;left:${kp}%;top:-6px;color:#ef4444;font-size:12px;z-index:4;pointer-events:none">◆</span>`;
       }).join("");
       html += `<div style="height:26px;position:relative;margin-bottom:5px">${kDots}
-              <div class="clip-bar" onclick="event.stopPropagation();FRUXA_NLE.selectLayer(${i})" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 8px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:pointer;z-index:2">
+              <div class="clip-bar" onpointerdown="FRUXA_NLE.clipPointerDown(event,${i})" onpointermove="FRUXA_NLE.clipPointerMove(event)" onpointerup="FRUXA_NLE.clipPointerUp(event)" onpointercancel="FRUXA_NLE.clipPointerUp(event)" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 12px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:grab;z-index:2;box-sizing:border-box;touch-action:none;user-select:none">
+          <span style="position:absolute;left:0;top:0;bottom:0;width:22px;background:rgba(255,255,255,.2);cursor:ew-resize"></span>
           ${t.label}
+          <span style="position:absolute;right:0;top:0;bottom:0;width:22px;background:rgba(255,255,255,.2);cursor:ew-resize"></span>
         </div>
       </div>`;
     }
