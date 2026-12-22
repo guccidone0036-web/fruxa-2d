@@ -7,7 +7,7 @@
     ["upperLegL","Left Upper Leg"],["upperLegR","Right Upper Leg"],["lowerLegL","Left Lower Leg"],["lowerLegR","Right Lower Leg"],["footL","Left Foot"],["footR","Right Foot"]
   ];
   const STORE = "fruxa_character_studio_v1";
-  const state = { parts:{}, transforms:{}, characters:[], selected:null, selectedPart:"head", actions:new Set(["idle"]), previewFrame:0, timer:null, manual:{}, activePreset:{} };
+  const state = { parts:{}, transforms:{}, characters:[], selected:null, selectedPart:"head", partOrder:["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","eyeR","browL","browR","mouth"], actions:new Set(["idle"]), previewFrame:0, timer:null, manual:{}, activePreset:{} };
   const $ = id => document.getElementById(id);
   const esc = s => String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const defaults = () => Object.fromEntries(PARTS.map(([k])=>[k,{x:0,y:0,sx:1,sy:1,rot:0}]));
@@ -29,10 +29,10 @@
     const selected=state.selectedPart, t=selected?(state.transforms[selected]||{x:0,y:0,sx:1,sy:1,rot:0}):null;
     const panel=$("cs_transformPlus");if(!panel)return;
     if(!selected){panel.innerHTML='<small style="color:#94a3b8">Part select karein. Sirf selected part edit hoga.</small>';return;}
-    panel.innerHTML='<b style="display:block;margin-bottom:6px">Position & Scale — Selected: '+esc(PARTS.find(p=>p[0]===selected)[1])+'</b><div style="font-size:10px;color:#94a3b8;margin-bottom:5px">Position (X / Y)</div>'+[["x","Left / Right",-180,180,1],["y","Up / Down",-180,180,1],["rot","Rotate",-180,180,1]].map(([k,l,min,max,step])=>'<label style="display:block;font-size:11px;margin:5px 0">'+l+' <span id="cs_val_'+k+'">'+(k==="sx"||k==="sy"?t[k].toFixed(2)+"x":k==="rot"?t[k]+"°":t[k]+"px")+'</span><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+t[k]+'" style="width:100%" oninput="FRUXA_CHARACTER_STUDIO.setTransform(\''+k+'\',this.value)"></label>').join("")+'<div style="display:flex;gap:6px;margin:7px 0"><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.zoom(-1)">－ Zoom Out</button><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.zoom(1)">＋ Zoom In</button></div><button class="btn" style="width:100%" onclick="FRUXA_CHARACTER_STUDIO.resetPart()">Reset selected part</button>';
+    panel.innerHTML='<b style="display:block;margin-bottom:6px">Position, Zoom & Rotate — Selected: '+esc(PARTS.find(p=>p[0]===selected)[1])+'</b><div style="font-size:10px;color:#94a3b8;margin-bottom:5px">Position (X / Y)</div>'+[["x","Left / Right",-180,180,1],["y","Up / Down",-180,180,1],["rot","Rotate",-180,180,1]].map(([k,l,min,max,step])=>'<label style="display:block;font-size:11px;margin:5px 0">'+l+' <span id="cs_val_'+k+'">'+(k==="sx"||k==="sy"?t[k].toFixed(2)+"x":k==="rot"?t[k]+"°":t[k]+"px")+'</span><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+t[k]+'" style="width:100%" oninput="FRUXA_CHARACTER_STUDIO.setTransform(\''+k+'\',this.value)"></label>').join("")+'<div style="display:flex;gap:6px;margin:7px 0"><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.zoom(-1)">－ Zoom Out</button><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.zoom(1)">＋ Zoom In</button></div><div style="font-size:10px;color:#94a3b8;margin:7px 0 4px">Layer order (selected part)</div><div style="display:flex;gap:6px;margin-bottom:7px"><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.movePart(1)">Move Above ▲</button><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.movePart(-1)">Move Below ▼</button></div><button class="btn" style="width:100%" onclick="FRUXA_CHARACTER_STUDIO.resetPart()">Reset selected part</button>';
   }
   function zoom(direction){if(!state.selectedPart)return;const p=state.selectedPart;const t=state.transforms[p]||{x:0,y:0,sx:1,sy:1,rot:0};const next=Math.max(0.2,Math.min(3,Math.round(((t.sx||1)+direction*0.1)*100)/100));t.sx=next;t.sy=next;state.transforms[p]=t;renderParts();preview();}
-  function resetPart(){if(!state.selectedPart)return;state.transforms[state.selectedPart]={x:0,y:0,sx:1,sy:1,rot:0};renderParts();preview();}
+  function movePart(direction){const order=state.partOrder;const i=order.indexOf(state.selectedPart);const j=i+direction;if(i<0||j<0||j>=order.length)return;[order[i],order[j]]=[order[j],order[i]];renderParts();preview();}\n  function resetPart(){if(!state.selectedPart)return;state.transforms[state.selectedPart]={x:0,y:0,sx:1,sy:1,rot:0};renderParts();preview();}
   function ensureUI(){
     const modal=$("characterStudioModal"),grid=modal&&modal.querySelector(".md > div:nth-child(2)");if(!grid||$("cs_partsPlus"))return;
     const left=grid.firstElementChild;
@@ -75,19 +75,19 @@
   function save(){
     const name=(($("cs_name")&&$("cs_name").value)||"My Character").trim();
     if(!PARTS.some(([p])=>state.parts[p]))return alert("Pehle character ke parts upload karein.");
-    const ch={id:"cs_"+Date.now(),name,parts:{...state.parts},transforms:JSON.parse(JSON.stringify(state.transforms))};
+    const ch={id:"cs_"+Date.now(),name,parts:{...state.parts},transforms:JSON.parse(JSON.stringify(state.transforms)),order:[...state.partOrder]};
     state.characters.push(ch);state.selected=ch.id;persist();render();preview();
   }
-  function select(id){const ch=state.characters.find(v=>v.id===id);if(!ch)return;state.selected=id;state.parts={...ch.parts};state.transforms=ch.transforms||defaults();state.selectedPart=null;render();preview();}
+  function select(id){const ch=state.characters.find(v=>v.id===id);if(!ch)return;state.selected=id;state.parts={...ch.parts};state.transforms=ch.transforms||defaults();state.partOrder=ch.order||[...state.partOrder];state.selectedPart="head";render();preview();}
   function setAction(a,on){if(on)state.actions.add(a);else state.actions.delete(a);if(!state.actions.size)state.actions.add("idle");if(a!=="idle"&&on)state.actions.delete("idle");render();preview();}
   function imgFrom(src){return new Promise(resolve=>{if(!src)return resolve(null);const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=src;});}
-  async function makeRig(ch){const parts={};for(const [p] of PARTS)parts[p]=await imgFrom(ch.parts[p]);return {parts,transforms:ch.transforms||state.transforms||{}};}
+  async function makeRig(ch){const parts={};for(const [p] of PARTS)parts[p]=await imgFrom(ch.parts[p]);return {parts,transforms:ch.transforms||state.transforms||{},order:ch.order||state.partOrder};}
   function draw(rig,frame){
     const c=$("characterStudioPreview");if(!c)return;const x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);x.fillStyle="#0b1224";x.fillRect(0,0,c.width,c.height);
     const t=frame*.12, mode=state.mode||"Normal Idle", walk=/Walk|Run/.test(mode)||state.actions.has("walk"), sit=/Sitting/.test(mode)||state.actions.has("sitting"), talk=/Talk/.test(mode)||state.actions.has("talk");
     const fast=/Fast/.test(mode), speed=fast?1.8:1, bob=walk?Math.abs(Math.sin(t*speed))*8:sit?3:Math.sin(t*.5)*2;
     const coords={body:[180,175,92,112],head:[180,85,90,90],eyeL:[161,82,15,10],eyeR:[199,82,15,10],mouth:[180,119,22,12],browL:[161,65,22,7],browR:[199,65,22,7],upperArmL:[119,166,28,65],upperArmR:[241,166,28,65],lowerArmL:[112,225,24,58],lowerArmR:[248,225,24,58],palmL:[110,280,30,28],palmR:[250,280,30,28],upperLegL:[158,286,34,62],upperLegR:[202,286,34,62],lowerLegL:[158,342,30,62],lowerLegR:[202,342,30,62],footL:[150,393,48,22],footR:[202,393,48,22]};
-    const order=["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","eyeR","browL","browR","mouth"];
+    const order=state.partOrder;
     for(const key of order){const im=rig.parts[key];if(!im)continue;const base=coords[key],tr=rig.transforms[key]||{x:0,y:0,sx:1,sy:1,rot:0};let [cx,cy,w,h]=base;cx+=tr.x||0;cy+=tr.y||0;
       let dx=0,dy=0,rot=(tr.rot||0)*Math.PI/180;
       if(key.includes("Leg")||key.startsWith("foot")){if(walk)rot+=Math.sin(t*speed+(key.endsWith("L")?0:Math.PI))*(fast?.65:.42);if(sit)rot+=key.endsWith("L")?-.65:.65;}
@@ -114,7 +114,7 @@
       const coords={body:[0,-5,92,112],head:[0,-95,90,90],eyeL:[-19,-98,15,10],eyeR:[19,-98,15,10],mouth:[0,-61,22,12],browL:[-19,-115,22,7],browR:[19,-115,22,7],upperArmL:[-61,-14,28,65],upperArmR:[61,-14,28,65],lowerArmL:[-68,45,24,58],lowerArmR:[68,45,24,58],palmL:[-70,100,30,28],palmR:[70,100,30,28],upperLegL:[-22,105,34,62],upperLegR:[22,105,34,62],lowerLegL:[-22,161,30,62],lowerLegR:[22,161,30,62],footL:[-30,212,48,22],footR:[22,212,48,22]};
       const aliases={upperArmL:"armL",upperArmR:"armR",upperLegL:"legL",upperLegR:"legR"};
       c.save();c.globalAlpha=opacity==null?1:opacity;c.translate(x,y+(walk?Math.abs(Math.sin(t))*8:0));c.rotate((rotDeg||0)*Math.PI/180);c.scale(scale||1,scale||1);
-      const order=["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","legL","legR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","armL","armR","head","eyeL","eyeR","browL","browR","mouth"];
+      const order=(rig.order||["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","eyeR","browL","browR","mouth"]).filter(k=>parts[k]);
       for(const k of order){const im=parts[k]||parts[aliases[k]];if(!im)continue;const b=coords[k]||({armL:[-42,-14,28,65],armR:[42,-14,28,65],legL:[-22,105,34,75],legR:[22,105,34,75]}[k]);if(!b)continue;
         const q=tr[k]||{},w=b[2]*(q.sx||1),h=b[3]*(q.sy||1);let a=(q.rot||0)*Math.PI/180;if(walk&&(k.includes("Leg")||k.startsWith("foot")))a+=Math.sin(t+(k.endsWith("L")?0:Math.PI))*.42;if(walk&&(k.toLowerCase().includes("arm")||k.startsWith("palm")))a+=Math.sin(t+(k.endsWith("L")?Math.PI:0))*.3;if(talk&&k==="mouth")h*=.5+Math.abs(Math.sin(t*2.4))*1.5;
         c.save();c.translate(b[0]+(q.x||0),b[1]+(q.y||0));c.rotate(a);c.scale(q.sx||1,q.sy||1);c.drawImage(im,-b[2]/2,-b[3]/2,b[2],b[3]);c.restore();
@@ -122,6 +122,6 @@
     };
   }
   function init(){load();ensureUI();installTimelineRenderer();render();if(!state.timer)state.timer=setInterval(()=>{if($("characterStudioModal")&&$("characterStudioModal").style.display==="grid")preview();},120);}
-  window.FRUXA_CHARACTER_STUDIO={open,close,upload,save,select,setAction,addToLayer,selectPart,setTransform,resetPart,zoom,playPreset,stopPreset,setMode,manualSet,manualClear};
+  window.FRUXA_CHARACTER_STUDIO={open,close,upload,save,select,setAction,addToLayer,selectPart,setTransform,resetPart,zoom,movePart,playPreset,stopPreset,setMode,manualSet,manualClear};
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
