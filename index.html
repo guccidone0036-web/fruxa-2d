@@ -75,13 +75,12 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
   <div style="width:100%;height:100%;display:flex;flex-direction:column;background:#05080d">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:#090e26;border-bottom:1px solid #334155;flex-shrink:0">
       <b style="color:#fb923c;font-size:13px">✨ 8K Upscale</b>
-      <button class="btn btn-red" onclick="fruxaCloseUpscale()">✕</button>
+      <div style="display:flex;gap:7px">
+        <button class="btn btn-grn" style="padding:7px 12px" onclick="fruxaUpscaleAddToLayer()">＋ Add to Layer</button>
+        <button class="btn btn-red" onclick="fruxaCloseUpscale()">✕</button>
+      </div>
     </div>
     <iframe id="fruxaUpscaleFrame" title="Fruxa 8K Image Upscaler" src="about:blank" data-src="upscale-panel.html" style="border:0;width:100%;flex:1;background:#05080d"></iframe>
-    <div style="display:flex;align-items:center;gap:8px;padding:10px;background:#090e26;border-top:1px solid #334155;flex-shrink:0">
-      <input id="fruxaUpscaleOutputFile" type="file" accept="image/*" style="min-width:0;flex:1;max-width:100%;color:#e2e8f0;font-size:12px">
-      <button class="btn btn-grn" style="padding:9px 13px;white-space:nowrap" onclick="fruxaUpscaleAddToLayer()">＋ Add to Layer</button>
-    </div>
   </div>
 </div>
 <div id="editorShell" style="display:none">
