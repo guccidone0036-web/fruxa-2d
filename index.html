@@ -75,12 +75,13 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
   <div style="width:100%;height:100%;display:flex;flex-direction:column;background:#05080d">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:#090e26;border-bottom:1px solid #334155;flex-shrink:0">
       <b style="color:#fb923c;font-size:13px">✨ 8K Upscale</b>
-      <div style="display:flex;gap:7px">
-        <button class="btn btn-grn" style="padding:7px 12px" onclick="fruxaUpscaleAddToLayer()">＋ Add to Layer</button>
-        <button class="btn btn-red" onclick="fruxaCloseUpscale()">✕</button>
-      </div>
+      <button class="btn btn-red" onclick="fruxaCloseUpscale()">✕</button>
     </div>
     <iframe id="fruxaUpscaleFrame" title="Fruxa 8K Image Upscaler" src="about:blank" data-src="https://guccidone0036-web.github.io/Fruxa-Upscale/" style="border:0;width:100%;flex:1;background:#05080d"></iframe>
+    <div style="display:flex;align-items:center;gap:8px;padding:10px;background:#090e26;border-top:1px solid #334155;flex-shrink:0">
+      <input id="fruxaUpscaleOutputFile" type="file" accept="image/*" style="min-width:0;flex:1;max-width:100%;color:#e2e8f0;font-size:12px">
+      <button class="btn btn-grn" style="padding:9px 13px;white-space:nowrap" onclick="fruxaUpscaleAddToLayer()">＋ Add to Layer</button>
+    </div>
   </div>
 </div>
 <div id="editorShell" style="display:none">
@@ -400,18 +401,16 @@ function fruxaCloseUpscale(){
   document.getElementById("fruxaUpscaleModal").style.display="none";
 }
 async function fruxaUpscaleAddToLayer(){
-  const frame=document.getElementById("fruxaUpscaleFrame");
+  const picker=document.getElementById("fruxaUpscaleOutputFile");
+  const file=picker&&picker.files&&picker.files[0];
+  if(!file){alert("Upscaler se processed image download karein, phir yahan file select karein.");return;}
+  if(!file.type||!file.type.startsWith("image/")){alert("Please ek valid image file select karein.");return;}
   try{
-    const doc=frame.contentDocument||frame.contentWindow.document;
-    const canvas=doc.getElementById("processCanvas");
-    if(!canvas||!canvas.width||!canvas.height) throw new Error("Pehle photo select karke upscale karein.");
-    const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("Upscaled image export nahi ho payi.")),"image/png"));
-    const name=(doc.getElementById("fileName")?.textContent||"Fruxa_Upscaled").replace(/\.[^.]+$/,"").replace(/[^a-zA-Z0-9_-]/g,"_")+"_8K.png";
-    const file=new File([blob],name,{type:"image/png"});
     await FRUXA_NLE.addImageMedia({files:[file],value:""});
+    picker.value="";
     fruxaCloseUpscale();
   }catch(e){
-    alert(e.message||"Upscaled image Fruxa 2D mein add nahi ho payi. Upscaler aur Fruxa 2D ko same GitHub Pages domain par kholkar try karein.");
+    alert(e.message||"Image layer mein add nahi ho payi.");
   }
 }
 function switchTab(t){
