@@ -125,17 +125,23 @@ window.FRUXA_FLA_PARSER = {
           alpha,
           ratio: ge.getAttribute("ratio") !== null ? Math.max(0, Math.min(1, +ge.getAttribute("ratio") / 255)) : null
         };
-      }).filter(v => v.alpha > 0.05);
-      if (!parsed.length) return "rgba(0,0,0,0)";
-      let rr = 0, gg = 0, bb = 0, total = 0;
+      });
+      if (!parsed.length || parsed.every(v => v.alpha <= 0.001)) return "rgba(0,0,0,0)";
+      let rr = 0, gg = 0, bb = 0, aa = 0, total = 0;
       parsed.forEach((v, i) => {
         const prev = i ? parsed[i - 1].ratio : 0;
         const next = i < parsed.length - 1 ? parsed[i + 1].ratio : 1;
-        const weight = Math.max(0.05, ((v.ratio === null ? 0.5 : v.ratio) - (prev === null ? 0 : prev) + (next === null ? 1 : next - (v.ratio === null ? 0.5 : v.ratio))) / 2) * v.alpha;
-        rr += v.r * weight; gg += v.g * weight; bb += v.b * weight; total += weight;
+        const pos = v.ratio === null ? (parsed.length === 1 ? 0.5 : i / (parsed.length - 1)) : v.ratio;
+        const prevPos = prev === null ? (i ? (i - 1) / (parsed.length - 1) : 0) : prev;
+        const nextPos = next === null ? (i < parsed.length - 1 ? (i + 1) / (parsed.length - 1) : 1) : next;
+        const weight = Math.max(0.001, (Math.max(0, pos - prevPos) + Math.max(0, nextPos - pos)) / 2);
+        rr += v.r * weight; gg += v.g * weight; bb += v.b * weight;
+        aa += v.alpha * weight; total += weight;
       });
       if (!total) return "rgba(0,0,0,0)";
-      return "#" + [rr, gg, bb].map(v => Math.round(v / total).toString(16).padStart(2, "0")).join("").toUpperCase();
+      const color = [rr, gg, bb].map(v => Math.round(v / total).toString(16).padStart(2, "0")).join("").toUpperCase();
+      const alpha = Math.max(0, Math.min(1, aa / total));
+      return alpha >= 0.999 ? "#" + color : this.hexToRgba("#" + color, alpha);
     }
     return "rgba(0,0,0,0)";
   },
