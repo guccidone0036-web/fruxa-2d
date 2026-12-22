@@ -934,10 +934,16 @@ window.FRUXA_NLE = {
     this.tracks.forEach((t, idx) => {
       if (t.type === "cam") return;
       const isSelectedLayer = idx === this.selIdx;
-      if (!isSelectedLayer && (sec < t.start || sec > t.start + t.dur)) return;
-      const layerSec = isSelectedLayer ? Math.max(t.start, Math.min(sec, t.start + t.dur)) : sec;
+      const canvasEditMode = !this.playing && w === 1280;
+      const outsideClip = sec < t.start || sec > t.start + t.dur;
+      if (!canvasEditMode && outsideClip) return;
+      const layerSec = canvasEditMode
+        ? Math.max(t.start, Math.min(sec, t.start + t.dur))
+        : sec;
       const p = this.getInterp(t, Math.round(layerSec * this.fps));
-      this.applyLayerAnim(t, p, layerSec);
+      // In edit mode, keep every existing layer visible on the canvas,
+      // without applying timeline entrance/exit fades while outside its clip.
+      if (!(canvasEditMode && outsideClip)) this.applyLayerAnim(t, p, layerSec);
       const localF = Math.max(0, Math.round((layerSec - t.start) * this.fps * (t.speed || 1)));
       const fx = p.flipX || t.flipX || 1;
       c.save();
