@@ -450,9 +450,12 @@ window.FRUXA_NLE = {
       const left = sel.x - baseX * cl, right = sel.x + baseX * cr;
       const top = sel.y - baseY * ct, bottom = sel.y + baseY * cb;
       if (cropOpen) {
+        const clampStage = (v, max) => Math.max(0, Math.min(max, v));
         const handles = [
-          ["cropLeft", left, sel.y], ["cropRight", right, sel.y],
-          ["cropTop", sel.x, top], ["cropBottom", sel.x, bottom]
+          ["cropLeft", clampStage(left, 1920), clampStage(sel.y, 1080)],
+          ["cropRight", clampStage(right, 1920), clampStage(sel.y, 1080)],
+          ["cropTop", clampStage(sel.x, 1920), clampStage(top, 1080)],
+          ["cropBottom", clampStage(sel.x, 1920), clampStage(bottom, 1080)]
         ];
         for (const [kind, hx, hy] of handles) if (Math.hypot(sx-hx, sy-hy) < 115) {
           this.dragInfo = { kind, sx, sy, baseX, baseY }; return;
@@ -502,10 +505,11 @@ window.FRUXA_NLE = {
     } else if (d.kind === "cropLeft" || d.kind === "cropRight" || d.kind === "cropTop" || d.kind === "cropBottom") {
       const bx = d.baseX, by = d.baseY;
       sel.cropMask = "manual";
-      if (d.kind === "cropLeft") sel.cropL = Math.max(0.01, Math.min(1.8, +((sel.x - sx) / bx).toFixed(3)));
-      if (d.kind === "cropRight") sel.cropR = Math.max(0.01, Math.min(1.8, +((sx - sel.x) / bx).toFixed(3)));
-      if (d.kind === "cropTop") sel.cropT = Math.max(0.01, Math.min(1.8, +((sel.y - sy) / by).toFixed(3)));
-      if (d.kind === "cropBottom") sel.cropB = Math.max(0.01, Math.min(1.8, +((sy - sel.y) / by).toFixed(3)));
+      const maxCrop = 20;
+      if (d.kind === "cropLeft") sel.cropL = Math.max(0.001, Math.min(maxCrop, +((sel.x - sx) / bx).toFixed(3)));
+      if (d.kind === "cropRight") sel.cropR = Math.max(0.001, Math.min(maxCrop, +((sx - sel.x) / bx).toFixed(3)));
+      if (d.kind === "cropTop") sel.cropT = Math.max(0.001, Math.min(maxCrop, +((sel.y - sy) / by).toFixed(3)));
+      if (d.kind === "cropBottom") sel.cropB = Math.max(0.001, Math.min(maxCrop, +((sy - sel.y) / by).toFixed(3)));
       sel.cropW = ((sel.cropL ?? 1) + (sel.cropR ?? 1)) / 2;
       sel.cropH = ((sel.cropT ?? 1) + (sel.cropB ?? 1)) / 2;
     } else if (d.kind === "camMove") {
@@ -921,10 +925,16 @@ window.FRUXA_NLE = {
         c.setLineDash([12, 8]); c.strokeStyle = "#fde047"; c.lineWidth = 4;
         c.strokeRect(left, upper, right-left, lower-upper); c.setLineDash([]);
         c.fillStyle = "#fde047";
-        [[left,p.y],[right,p.y],[p.x,upper],[p.x,lower]].forEach(([hx,hy])=>{c.beginPath();c.arc(hx,hy,22,0,Math.PI*2);c.fill();});
+        const clampStage = (v, max) => Math.max(0, Math.min(max, v));
+        const handles = [
+          [clampStage(left,1920),clampStage(p.y,1080),"↔"],
+          [clampStage(right,1920),clampStage(p.y,1080),"↔"],
+          [clampStage(p.x,1920),clampStage(upper,1080),"↕"],
+          [clampStage(p.x,1920),clampStage(lower,1080),"↕"]
+        ];
+        handles.forEach(([hx,hy])=>{c.beginPath();c.arc(hx,hy,22,0,Math.PI*2);c.fill();});
         c.fillStyle = "#020617"; c.font = "bold 22px system-ui"; c.textAlign = "center"; c.textBaseline = "middle";
-        c.fillText("↔", left, p.y); c.fillText("↔", right, p.y);
-        c.fillText("↕", p.x, upper); c.fillText("↕", p.x, lower);
+        handles.forEach(([hx,hy,symbol])=>c.fillText(symbol,hx,hy));
         c.restore();
       }
     });
