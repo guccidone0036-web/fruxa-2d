@@ -278,10 +278,10 @@ window.FRUXA_NLE = {
         img.src = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(rd.result); rd.readAsDataURL(f); });
         await new Promise(r => { img.onload = r; img.onerror = r; });
       }
-      this.imagesLib.push({ name: f.name, img });
+      const libIdx = this.imagesLib.push({ name: f.name, img }) - 1;
+      this.addClip("img", f.name, libIdx);
     }
     inp.value = "";
-    this.renderMediaLists();
   },
   addVideoMedia: function (inp) {
     Array.from(inp.files || []).forEach(f => {
@@ -296,8 +296,8 @@ window.FRUXA_NLE = {
       });
       vid.onloadedmetadata = async () => {
         const srcData = await dataPromise;
-        this.videosLib.push({ name: f.name, vid, dur: Math.max(2, +(vid.duration || 5).toFixed(1)), srcData });
-        this.renderMediaLists();
+        const libIdx = this.videosLib.push({ name: f.name, vid, dur: Math.max(2, +(vid.duration || 5).toFixed(1)), srcData }) - 1;
+        this.addClip("vid", f.name, libIdx);
       };
     });
     inp.value = "";
