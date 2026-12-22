@@ -2,7 +2,7 @@
 (function () {
   const PARTS = [
     ["head","Head"],["body","Body"],
-    ["eyeL","Left Eye"],["eyeR","Right Eye"],["mouth","Mouth"],["browL","Left Eyebrow"],["browR","Right Eyebrow"],
+    ["eyeL","Both Eyes"],["mouth","Mouth"],["browL","Left Eyebrow"],["browR","Right Eyebrow"],
     ["upperArmL","Left Upper Arm"],["upperArmR","Right Upper Arm"],["lowerArmL","Left Forearm"],["lowerArmR","Right Forearm"],["palmL","Left Palm"],["palmR","Right Palm"],
     ["upperLegL","Left Upper Leg"],["upperLegR","Right Upper Leg"],["lowerLegL","Left Lower Leg"],["lowerLegR","Right Lower Leg"],["footL","Left Foot"],["footR","Right Foot"]
   ];
@@ -24,12 +24,25 @@
   function setTransform(key,val){if(!state.selectedPart)return;const p=state.selectedPart;state.transforms[p]=state.transforms[p]||{x:0,y:0,sx:1,sy:1,rot:0};state.transforms[p][key]=+val;const out=$("cs_val_"+key);if(out)out.textContent=(key==="sx"||key==="sy"?Number(val).toFixed(2)+"x":key==="rot"?val+"°":val+"px");preview();}
   function renderParts(){
     const host=$("cs_partsPlus");if(!host)return;
-    const groups=[["Head & Face",["head","eyeL","eyeR","mouth","browL","browR"]],["Body",["body"]],["Arms",["upperArmL","lowerArmL","palmL","upperArmR","lowerArmR","palmR"]],["Legs & Feet",["upperLegL","lowerLegL","footL","upperLegR","lowerLegR","footR"]]];
-    host.innerHTML=groups.map(([name,keys])=>'<section style="margin:8px 0;padding:8px;border:1px solid #334155;border-radius:9px"><b style="color:#7dd3fc">'+name+'</b><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:5px;margin-top:5px">'+keys.map(k=>{const label=PARTS.find(p=>p[0]===k)[1];return '<div style="min-height:66px;display:flex;flex-direction:column;justify-content:space-between;gap:3px;padding:5px;border:1px solid #475569;border-radius:9px;background:#111c32"><button class="btn '+(state.selectedPart===k?"btn-grn":"")+'" style="width:100%;min-height:30px;font-size:9px;justify-content:center;white-space:normal" onclick="FRUXA_CHARACTER_STUDIO.selectPart(&quot;'+k+'&quot;)">'+(state.parts[k]?"✓ ":"＋ ")+label+'</button><label style="display:block;font-size:9px;color:#cbd5e1">Upload<input type="file" accept="image/*" style="display:block;width:100%;font-size:8px;margin-top:2px" onchange="FRUXA_CHARACTER_STUDIO.upload(&quot;'+k+'&quot;,this)"></label></div>';}).join("")+'</div></section>').join("");
-    const selected=state.selectedPart, t=selected?(state.transforms[selected]||{x:0,y:0,sx:1,sy:1,rot:0}):null;
+    const tile=(k,label)=>'<div style="min-height:54px;display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid #475569;border-radius:7px;background:#111c32"><button class="btn '+(state.selectedPart===k?"btn-grn":"")+'" style="width:100%;min-height:26px;font-size:9px;padding:3px;justify-content:center;white-space:normal" onclick="FRUXA_CHARACTER_STUDIO.selectPart(&quot;'+k+'&quot;)">'+(state.parts[k]?"✓ ":"＋ ")+label+'</button><label style="display:block;font-size:8px;color:#cbd5e1">Upload<input type="file" accept="image/*" style="display:block;width:100%;font-size:8px;margin-top:1px" onchange="FRUXA_CHARACTER_STUDIO.upload(&quot;'+k+'&quot;,this)"></label></div>';
+    const section=(name,content)=>'<section style="margin:4px 0;padding:5px;border:1px solid #334155;border-radius:8px"><b style="color:#7dd3fc;font-size:11px">'+name+'</b>'+content+'</section>';
+    const pair=(left,right)=>'<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:5px"><div style="padding-right:5px;border-right:1px dashed #64748b"><div style="font-size:10px;color:#cbd5e1;margin-bottom:4px">⬅️ Left Side</div>'+left+'</div><div style="padding-left:5px"><div style="font-size:10px;color:#cbd5e1;margin-bottom:4px">Right Side ➡️</div>'+right+'</div></div>';
+    host.innerHTML=
+      section("Head & Face",'<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:5px">'+tile("head","Head")+tile("eyeL","Both Eyes")+tile("mouth","Mouth")+tile("browL","Left Eyebrow ⬅️")+tile("browR","Right Eyebrow ➡️")+'</div>')+
+      section("Body",'<div style="margin-top:5px">'+tile("body","Body")+'</div>')+
+      section("Arms",pair(
+        '<div style="display:grid;gap:5px">'+tile("upperArmL","⬅️ Left Upper Arm")+tile("lowerArmL","⬅️ Left Forearm")+tile("palmL","⬅️ Left Palm")+'</div>',
+        '<div style="display:grid;gap:5px">'+tile("upperArmR","Right Upper Arm ➡️")+tile("lowerArmR","Right Forearm ➡️")+tile("palmR","Right Palm ➡️")+'</div>'
+      ))+
+      section("Legs & Feet",pair(
+        '<div style="display:grid;gap:5px">'+tile("upperLegL","⬅️ Left Upper Leg")+tile("lowerLegL","⬅️ Left Lower Leg")+tile("footL","⬅️ Left Foot")+'</div>',
+        '<div style="display:grid;gap:5px">'+tile("upperLegR","Right Upper Leg ➡️")+tile("lowerLegR","Right Lower Leg ➡️")+tile("footR","Right Foot ➡️")+'</div>'
+      ));
+    const selected=state.selectedPart,t=selected?(state.transforms[selected]||{x:0,y:0,sx:1,sy:1,rot:0}):null;
     const panel=$("cs_transformPlus");if(!panel)return;
     if(!selected){panel.innerHTML='<small style="color:#94a3b8">Part select karein. Sirf selected part edit hoga.</small>';return;}
-    panel.innerHTML='<b style="display:block;margin-bottom:6px">Position, Zoom & Rotate — Selected: '+esc(PARTS.find(p=>p[0]===selected)[1])+'</b><div style="font-size:10px;color:#94a3b8;margin-bottom:5px">Position (X / Y)</div>'+[["x","Left / Right",-180,180,1],["y","Up / Down",-180,180,1],["rot","Rotate",-180,180,1]].map(([k,l,min,max,step])=>'<label style="display:block;font-size:11px;margin:5px 0">'+l+' <span id="cs_val_'+k+'">'+(k==="sx"||k==="sy"?t[k].toFixed(2)+"x":k==="rot"?t[k]+"°":t[k]+"px")+'</span><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+t[k]+'" style="width:100%" oninput="FRUXA_CHARACTER_STUDIO.setTransform(\''+k+'\',this.value)"></label>').join("")+'<div style="display:flex;gap:6px;margin:7px 0"><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.zoom(-1)">－ Zoom Out</button><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.zoom(1)">＋ Zoom In</button></div><label style="display:block;font-size:11px;margin:7px 0">Scale <span id="cs_val_scale">'+t.sx.toFixed(2)+'x</span><input type="range" min="0.2" max="3" step="0.05" value="'+t.sx+'" style="width:100%" oninput="FRUXA_CHARACTER_STUDIO.setScale(this.value)"></label><div style="font-size:10px;color:#94a3b8;margin:7px 0 4px">Layer order (selected part)</div><div style="display:flex;gap:6px;margin-bottom:7px"><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.movePart(1)">Move Above ▲</button><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.movePart(-1)">Move Below ▼</button></div><button class="btn" style="width:100%" onclick="FRUXA_CHARACTER_STUDIO.resetPart()">Reset selected part</button>';
+    const label=selected==="eyeL"?"Both Eyes":(PARTS.find(p=>p[0]===selected)||[selected,selected])[1];
+    panel.innerHTML='<b style="display:block;margin-bottom:6px">Position, Zoom & Rotate — Selected: '+esc(label)+'</b><div style="font-size:10px;color:#94a3b8;margin-bottom:5px">Position (X / Y)</div>'+[["x","Left / Right",-180,180,1],["y","Up / Down",-180,180,1],["rot","Rotate",-180,180,1]].map(([k,l,min,max,step])=>'<label style="display:block;font-size:11px;margin:5px 0">'+l+' <span id="cs_val_'+k+'">'+(k==="rot"?t[k]+"°":t[k]+"px")+'</span><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+t[k]+'" style="width:100%" oninput="FRUXA_CHARACTER_STUDIO.setTransform(\''+k+'\',this.value)"></label>').join("")+'<div style="display:flex;gap:6px;margin:7px 0"><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.zoom(-1)">－ Zoom Out</button><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.zoom(1)">＋ Zoom In</button></div><label style="display:block;font-size:11px;margin:7px 0">Scale <span id="cs_val_scale">'+t.sx.toFixed(2)+'x</span><input type="range" min="0.2" max="3" step="0.05" value="'+t.sx+'" style="width:100%" oninput="FRUXA_CHARACTER_STUDIO.setScale(this.value)"></label><div style="font-size:10px;color:#94a3b8;margin:7px 0 4px">Layer order (selected part)</div><div style="display:flex;gap:6px;margin-bottom:7px"><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.movePart(1)">Move Above ▲</button><button class="btn" style="flex:1" onclick="FRUXA_CHARACTER_STUDIO.movePart(-1)">Move Below ▼</button></div><button class="btn" style="width:100%" onclick="FRUXA_CHARACTER_STUDIO.resetPart()">Reset selected part</button>';
   }
   function zoom(direction){if(!state.selectedPart)return;const p=state.selectedPart;const t=state.transforms[p]||{x:0,y:0,sx:1,sy:1,rot:0};const next=Math.max(0.2,Math.min(3,Math.round(((t.sx||1)+direction*0.1)*100)/100));t.sx=next;t.sy=next;state.transforms[p]=t;renderParts();preview();}
   function setScale(value){if(!state.selectedPart)return;const p=state.selectedPart;const t=state.transforms[p]||{x:0,y:0,sx:1,sy:1,rot:0};const next=Math.max(0.2,Math.min(3,+value));t.sx=next;t.sy=next;state.transforms[p]=t;const out=$("cs_val_scale");if(out)out.textContent=next.toFixed(2)+"x";preview();}
@@ -58,7 +71,7 @@
       sticky.appendChild(canvas);
       canvas.style.display="block";
       canvas.style.width="100%";
-      canvas.style.maxHeight="min(34vh,300px)";
+      canvas.style.maxHeight="min(28vh,250px)";
       canvas.style.maxWidth="520px";
       canvas.style.objectFit="contain";
       stage.appendChild(sticky);
@@ -72,13 +85,13 @@
           const py=(event.clientY-rect.top)*canvas.height/rect.height;
           const coords={body:[180,175,92,112],head:[180,85,90,90],eyeL:[161,82,15,10],eyeR:[199,82,15,10],mouth:[180,119,22,12],browL:[161,65,22,7],browR:[199,65,22,7],upperArmL:[119,166,28,65],upperArmR:[241,166,28,65],lowerArmL:[112,225,24,58],lowerArmR:[248,225,24,58],palmL:[110,280,30,28],palmR:[250,280,30,28],upperLegL:[158,286,34,62],upperLegR:[202,286,34,62],lowerLegL:[158,342,30,62],lowerLegR:[202,342,30,62],footL:[150,393,48,22],footR:[202,393,48,22]};
           for(let i=state.partOrder.length-1;i>=0;i--){
-            const key=state.partOrder[i];if(!state.parts[key])continue;
+            const key=state.partOrder[i];if(!state.parts[key]&&!(key==="eyeR"&&state.parts.eyeL))continue;
             const b=coords[key];if(!b)continue;
             const tr=state.transforms[key]||{x:0,y:0,sx:1,sy:1,rot:0};
             const cx=b[0]+(tr.x||0),cy=b[1]+(tr.y||0);
             const dx=px-cx,dy=py-cy,angle=-(tr.rot||0)*Math.PI/180;
             const rx=dx*Math.cos(angle)-dy*Math.sin(angle),ry=dx*Math.sin(angle)+dy*Math.cos(angle);
-            if(Math.abs(rx)<=b[2]*(tr.sx||1)/2+5&&Math.abs(ry)<=b[3]*(tr.sy||1)/2+5){selectPart(key);return;}
+            if(Math.abs(rx)<=b[2]*(tr.sx||1)/2+5&&Math.abs(ry)<=b[3]*(tr.sy||1)/2+5){selectPart(key==="eyeR"?"eyeL":key);return;}
           }
         });
       }
@@ -155,7 +168,7 @@
   function select(id){const ch=state.characters.find(v=>v.id===id);if(!ch)return;state.selected=id;state.parts={...ch.parts};state.transforms=ch.transforms||defaults();state.partOrder=ch.order||[...state.partOrder];state.selectedPart="head";render();preview();}
   function setAction(a,on){if(on)state.actions.add(a);else state.actions.delete(a);if(!state.actions.size)state.actions.add("idle");if(a!=="idle"&&on)state.actions.delete("idle");render();preview();}
   function imgFrom(src){return new Promise(resolve=>{if(!src)return resolve(null);const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=src;});}
-  async function makeRig(ch){const parts={};for(const [p] of PARTS)parts[p]=await imgFrom(ch.parts[p]);return {parts,transforms:ch.transforms||state.transforms||{},order:ch.order||state.partOrder};}
+  async function makeRig(ch){const parts={};for(const [p] of PARTS)parts[p]=await imgFrom(ch.parts[p]);parts.eyeR=parts.eyeL;return {parts,transforms:ch.transforms||state.transforms||{},order:ch.order||state.partOrder};}
   function draw(rig,frame){
     const c=$("characterStudioPreview");if(!c)return;const x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);x.fillStyle="#0b1224";x.fillRect(0,0,c.width,c.height);
     const t=frame*.12, mode=state.mode||"Normal Idle", walk=/Walk|Run/.test(mode)||state.actions.has("walk"), sit=/Sitting/.test(mode)||state.actions.has("sitting"), talk=/Talk/.test(mode)||state.actions.has("talk");
