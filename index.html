@@ -197,18 +197,7 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
 <div id="camPanel" class="ctx-panel">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:5px">
     <b style="color:#38bdf8">📷 2D Camera (Path A → Z):</b>
-    <div style="display:flex;gap:5px">
-      <button id="camNodeA" class="btn btn-org" onclick="FRUXA_NLE.setCamNode('A')">Path A</button>
-      <button id="camNodeZ" class="btn" onclick="FRUXA_NLE.setCamNode('Z')">Path Z</button>
-      <button class="btn btn-red" onclick="FRUXA_NLE.deselectAll()">✕</button>
-    </div>
-  </div>
-  <div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap">
-    <button class="btn btn-grn" onclick="FRUXA_NLE.resizeSel(0.15)">Zoom +</button>
-    <button class="btn" onclick="FRUXA_NLE.resizeSel(-0.15)">Zoom -</button>
-    <button class="btn" onclick="FRUXA_NLE.nudge(-45,0)">Left</button>
-    <button class="btn" onclick="FRUXA_NLE.nudge(45,0)">Right</button>
-    <button class="btn" onclick="FRUXA_NLE.setProp('x',960);FRUXA_NLE.setProp('y',540);FRUXA_NLE.setProp('scale',1)">Reset</button>
+    <button class="btn btn-red" onclick="FRUXA_NLE.deselectAll()">✕</button>
   </div>
 </div>
 <div id="animPanel" class="ctx-panel">
