@@ -106,7 +106,8 @@ window.FRUXA_NLE = {
           txtText: t.txtText || "", txtColor: t.txtColor || "#ffffff", txtBg: t.txtBg || "#1e1b4b",
           opacity: t.opacity, keyframes: t.keyframes,
           camPathA: t.camPathA || null, camPathZ: t.camPathZ || null,
-          imgSrc: t.item && t.item.img ? this.imgToData(t.item.img) : (t.lastCvs ? t.lastCvs.toDataURL("image/png") : "")
+          imgSrc: t.item && t.item.img ? this.imgToData(t.item.img) : "",
+          videoSrc: t.type === "vid" && t.item ? (t.item.srcData || "") : ""
         }))
       };
       const db = await this.openDB();
@@ -124,8 +125,10 @@ window.FRUXA_NLE = {
         r.onerror = () => res([]);
       });
       if (!all.length) return;
+      const savedId = (() => { try { return localStorage.getItem("fruxa_nle_proj_id"); } catch (e) { return null; } })();
       all.sort((a, b) => (b.updated || 0) - (a.updated || 0));
-      this.applySnap(all[0]);
+      const current = savedId ? all.find(d => d.id === savedId) : null;
+      this.applySnap(current || all[0]);
     } catch (e) {}
   },
   applySnap: function (d) {
@@ -134,7 +137,12 @@ window.FRUXA_NLE = {
     try { localStorage.setItem("fruxa_nle_proj_id", this.projId); } catch (e) {}
     this.tracks = (d.tracks || []).map(t => {
       let item = null;
-      if (t.imgSrc) {
+      if (t.type === "vid" && t.videoSrc) {
+        const vid = document.createElement("video");
+        vid.muted = true; vid.playsInline = true; vid.preload = "auto";
+        vid.src = t.videoSrc;
+        item = { name: t.label, vid, dur: t.dur, srcData: t.videoSrc };
+      } else if ((t.type === "img" || t.type === "bg") && t.imgSrc) {
         const im = new Image();
         im.onload = () => this.requestDraw();
         im.src = t.imgSrc;
@@ -279,8 +287,11 @@ window.FRUXA_NLE = {
       const vid = document.createElement("video");
       vid.src = URL.createObjectURL(f);
       vid.muted = true; vid.playsInline = true; vid.preload = "auto";
+      const rd = new FileReader();
+      rd.onload = () => { vid.dataset.fruxaData = String(rd.result || ""); };
+      rd.readAsDataURL(f);
       vid.onloadedmetadata = () => {
-        this.videosLib.push({ name: f.name, vid, dur: Math.max(2, +(vid.duration || 5).toFixed(1)) });
+        this.videosLib.push({ name: f.name, vid, dur: Math.max(2, +(vid.duration || 5).toFixed(1)), srcData: vid.dataset.fruxaData || "" });
         this.renderMediaLists();
       };
     });
@@ -332,7 +343,7 @@ window.FRUXA_NLE = {
     else if (type === "vid") { item = this.videosLib[libIdx]; dur = item ? item.dur : 5.0; }
     this.tracks.push({
       id: "trk_" + Date.now() + Math.random(),
-      type, label, item,
+      type, label, item: item && type === "vid" ? { ...item, srcData: item.srcData || item.vid.dataset.fruxaData || "" } : item,
       start: +this.curSec.toFixed(1),
       dur, x: 960, y: 540, scale: 1, rot: 0, flipX: 1,
       chroma: "none", blend: "source-over",
