@@ -514,7 +514,7 @@ window.FRUXA_NLE = {
       sel.cropMask = "manual";
       // Corner handles independently control the two adjoining crop edges.
       // Free crop: no upper limit; amplified drag gives a much wider usable range.
-      const cropDragSpeed = 10;
+      const cropDragSpeed = 2;
       if (d.kind === "cropTopLeft" || d.kind === "cropBottomLeft") sel.cropL = Math.max(0.001, +(d.cropL + ((d.sx - sx) * cropDragSpeed / bx)).toFixed(3));
       if (d.kind === "cropTopRight" || d.kind === "cropBottomRight") sel.cropR = Math.max(0.001, +(d.cropR + ((sx - d.sx) * cropDragSpeed / bx)).toFixed(3));
       if (d.kind === "cropTopLeft" || d.kind === "cropTopRight") sel.cropT = Math.max(0.001, +(d.cropT + ((d.sy - sy) * cropDragSpeed / by)).toFixed(3));
