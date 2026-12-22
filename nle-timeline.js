@@ -494,7 +494,7 @@ window.FRUXA_NLE = {
       }
       const hw = base * (sel.cropW || 1), hh = base * (sel.cropH || 1);
       if (!cropOpen && Math.hypot(sx - (sel.x + hw), sy - (sel.y + hh)) < 100) {
-        this.dragInfo = { kind: "layerResize", sx, sy, origScale: sel.scale || 1 };
+        this.dragInfo = { kind: "layerResize", sx, sy, ox: sel.x, oy: sel.y, origScale: sel.scale || 1 };
         return;
       }
       if (Math.abs(sx - sel.x) < hw && Math.abs(sy - sel.y) < hh) {
@@ -529,8 +529,8 @@ window.FRUXA_NLE = {
       sel.x = Math.round(d.ox + (sx - d.sx));
       sel.y = Math.round(d.oy + (sy - d.sy));
     } else if (d.kind === "layerResize") {
-      const dist = ((sx - sel.x) + (sy - sel.y)) / 380;
-      sel.scale = Math.max(0.08, Math.min(6.0, +dist.toFixed(2)));
+      const delta = ((sx - d.sx) + (sy - d.sy)) / 380;
+      sel.scale = Math.max(0.01, Math.min(1000, +(d.origScale + delta).toFixed(3)));
       const sl = document.getElementById("sizeSl");
       if (sl) sl.value = Math.min(4, sel.scale);
     } else if (d.kind === "cropTopLeft" || d.kind === "cropTopRight" || d.kind === "cropBottomLeft" || d.kind === "cropBottomRight") {
