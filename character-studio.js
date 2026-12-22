@@ -88,11 +88,9 @@
     bodyRow.style.cssText="width:100%;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";
     bodyRow.innerHTML='<b style="display:block;margin-bottom:8px">Body Parts & Position</b>';
     const bodyBuilder=left.querySelector("#cs_partsPlus")?.parentElement?.parentElement;
-    if(bodyBuilder)bodyRow.appendChild(bodyBuilder);
     const transformPanel=$("cs_transformPlus");
-    const partsHost=$("cs_partsPlus");
-    if(transformPanel&&bodyBuilder&&partsHost)bodyBuilder.insertBefore(transformPanel,partsHost);
-    else if(transformPanel)bodyRow.appendChild(transformPanel);
+    if(bodyBuilder)bodyRow.appendChild(bodyBuilder);
+    if(transformPanel)bodyRow.insertBefore(transformPanel,bodyBuilder||bodyRow.firstChild);
     const animationRow=document.createElement("section");
     animationRow.style.cssText="width:100%;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";
     animationRow.innerHTML='<b style="display:block;margin-bottom:8px">Animations</b><div id="cs_presetsPlus"></div>';
