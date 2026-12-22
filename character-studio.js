@@ -178,7 +178,7 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
   function select(id){const ch=state.characters.find(v=>v.id===id);if(!ch)return;state.selected=id;state.parts={...ch.parts};state.transforms=ch.transforms||defaults();state.partOrder=ch.order||[...state.partOrder];state.selectedPart="head";render();preview();}
   function setAction(a,on){if(on)state.actions.add(a);else state.actions.delete(a);if(!state.actions.size)state.actions.add("idle");if(a!=="idle"&&on)state.actions.delete("idle");render();preview();}
   function imgFrom(src){return new Promise(resolve=>{if(!src)return resolve(null);const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=src;});}
-  async function makeRig(ch){const parts={};for(const [p] of PARTS)parts[p]=await imgFrom(ch.parts[p]);parts.eyeR=parts.eyeL;return {parts,transforms:ch.transforms||state.transforms||{},order:ch.order||state.partOrder};}
+  async function makeRig(ch){const parts={};for(const [p] of PARTS)parts[p]=await imgFrom(ch.parts[p]);parts.eyeR=parts.eyeL;parts.browR=parts.browL;const transforms=JSON.parse(JSON.stringify(ch.transforms||state.transforms||{}));transforms.eyeR=transforms.eyeL||{x:0,y:0,sx:1,sy:1,rot:0};transforms.browR=transforms.browL||{x:0,y:0,sx:1,sy:1,rot:0};return {parts,transforms,order:ch.order||state.partOrder};}
   function draw(rig,frame){
     const c=$("characterStudioPreview");if(!c)return;const x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);x.fillStyle="#0b1224";x.fillRect(0,0,c.width,c.height);
     const t=frame*.12, mode=state.mode||"Normal Idle", walk=/Walk|Run/.test(mode)||state.actions.has("walk"), sit=/Sitting/.test(mode)||state.actions.has("sitting"), talk=/Talk/.test(mode)||state.actions.has("talk");
