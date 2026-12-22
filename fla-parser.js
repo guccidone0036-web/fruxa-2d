@@ -195,7 +195,9 @@ window.FRUXA_FLA_PARSER = {
       flushSeg();
     });
 
-    const samePoint = (a, b) => Math.abs(a.x - b.x) <= 2 && Math.abs(a.y - b.y) <= 2;
+    // Animate/FLA edge coordinates can differ slightly after twip conversion.
+    // Join nearby endpoints so tiny export-rounding gaps do not leave holes in filled body shapes.
+    const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= 10;
     const reversed = seg => seg.slice().reverse();
     Object.keys(fillSegs).forEach(fId => {
       const fDef = fills[fId];
