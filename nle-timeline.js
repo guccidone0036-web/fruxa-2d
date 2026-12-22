@@ -458,7 +458,7 @@ window.FRUXA_NLE = {
           ["cropBottomRight", clampStage(right, 1920), clampStage(bottom, 1080)]
         ];
         for (const [kind, hx, hy] of handles) if (Math.hypot(sx-hx, sy-hy) < 115) {
-          this.dragInfo = { kind, sx, sy, baseX, baseY };
+          this.dragInfo = { kind, sx, sy, baseX, baseY, cropL: sel.cropL ?? sel.cropW ?? 1, cropR: sel.cropR ?? sel.cropW ?? 1, cropT: sel.cropT ?? sel.cropH ?? 1, cropB: sel.cropB ?? sel.cropH ?? 1 };
           // Keep crop dragging active even after the pointer leaves the stage canvas.
           this._cropOutsideMove = ev => {
             if (!cvs.contains(ev.target)) this.stageMove(ev);
@@ -513,12 +513,12 @@ window.FRUXA_NLE = {
       const bx = d.baseX, by = d.baseY;
       sel.cropMask = "manual";
       // Corner handles independently control the two adjoining crop edges.
-      // Keep a very large range so users can crop deeply or uncrop well beyond the original bounds.
-      const maxCrop = 1000000;
-      if (d.kind === "cropTopLeft" || d.kind === "cropBottomLeft") sel.cropL = Math.max(0.001, Math.min(maxCrop, +((sel.x - sx) / bx).toFixed(3)));
-      if (d.kind === "cropTopRight" || d.kind === "cropBottomRight") sel.cropR = Math.max(0.001, Math.min(maxCrop, +((sx - sel.x) / bx).toFixed(3)));
-      if (d.kind === "cropTopLeft" || d.kind === "cropTopRight") sel.cropT = Math.max(0.001, Math.min(maxCrop, +((sel.y - sy) / by).toFixed(3)));
-      if (d.kind === "cropBottomLeft" || d.kind === "cropBottomRight") sel.cropB = Math.max(0.001, Math.min(maxCrop, +((sy - sel.y) / by).toFixed(3)));
+      // Free crop: no upper limit; amplified drag gives a much wider usable range.
+      const cropDragSpeed = 10;
+      if (d.kind === "cropTopLeft" || d.kind === "cropBottomLeft") sel.cropL = Math.max(0.001, +(d.cropL + ((d.sx - sx) * cropDragSpeed / bx)).toFixed(3));
+      if (d.kind === "cropTopRight" || d.kind === "cropBottomRight") sel.cropR = Math.max(0.001, +(d.cropR + ((sx - d.sx) * cropDragSpeed / bx)).toFixed(3));
+      if (d.kind === "cropTopLeft" || d.kind === "cropTopRight") sel.cropT = Math.max(0.001, +(d.cropT + ((d.sy - sy) * cropDragSpeed / by)).toFixed(3));
+      if (d.kind === "cropBottomLeft" || d.kind === "cropBottomRight") sel.cropB = Math.max(0.001, +(d.cropB + ((sy - d.sy) * cropDragSpeed / by)).toFixed(3));
       sel.cropW = ((sel.cropL ?? 1) + (sel.cropR ?? 1)) / 2;
       sel.cropH = ((sel.cropT ?? 1) + (sel.cropB ?? 1)) / 2;
     } else if (d.kind === "camMove") {
