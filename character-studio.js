@@ -57,7 +57,7 @@
       canvas.style.maxHeight="min(36vh,320px)";
     }
     const anim=document.createElement("div");anim.innerHTML='<div style="margin-top:12px;border-top:1px solid #334155;padding-top:9px"><b>Animation Presets (10 each)</b><div id="cs_presetsPlus"></div><div style="margin-top:8px"><b>Manual Animation</b><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'arms\',\'swing\')">Arm swing</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'legs\',\'step\')">Leg step</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'mouth\',\'talk\')">Mouth move</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'eyes\',\'blink\')">Blink</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'brows\',\'raise\')">Eyebrow raise</button><button class="btn btn-red" onclick="FRUXA_CHARACTER_STUDIO.manualClear()">Clear manual</button></div><small style="color:#94a3b8">Manual controls add independent part movement to preview.</small></div></div>';
-    right.appendChild(anim);
+    anim.style.cssText="position:sticky;bottom:8px;z-index:6;max-height:48vh;overflow-y:auto;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.4)";right.appendChild(anim);
   }
   const categories={Legs:["step","stride","kick","bend","lift","cross","stretch","march","shuffle","bounce"],Hands:["swing","wave","reach","raise","point","clap","hold","open","close","rotate"],Mouth:["viseme-A","viseme-E","viseme-I","viseme-O","viseme-U","small-talk","wide-talk","smile-talk","frown-talk","lip-sync"],Eyes:["blink-soft","blink-fast","blink-double","wink-left","wink-right","squint","wide-open","look-left","look-right","natural-blink"],Eyebrows:["raise","lower","left-up","right-up","both-up","frown","surprised","angry","sad","expressive"]};
   function renderPresets(){
@@ -98,7 +98,7 @@
       if((key==="eyeL"||key==="eyeR")&&state.activePreset.Eyes){if(/blink|wink|squint/.test(state.activePreset.Eyes)&&Math.sin(t*4)>.72)h*=.12;}
       if(key.startsWith("brow")&&state.activePreset.Eyebrows){if(/raise|surpris/.test(state.activePreset.Eyebrows))dy=-5;if(/lower|angry|frown/.test(state.activePreset.Eyebrows))dy=5;}
       if(state.manual.legs&&key.includes("Leg"))rot+=Math.sin(t*2)*.35;if(state.manual.arms&&key.toLowerCase().includes("arm"))rot+=Math.sin(t*2)*.4;if(state.manual.mouth&&key==="mouth")h*=.5+Math.abs(Math.sin(t*3))*1.5;if(state.manual.eyes&&key.startsWith("eye")&&Math.sin(t*3)>.6)h*=.1;if(state.manual.brows&&key.startsWith("brow"))dy=-6;
-      x.save();x.translate(cx,cy+bob+dy);x.rotate(rot);x.scale(tr.sx||1,tr.sy||1);x.drawImage(im,-w/2,-h/2,w,h);x.restore();
+      x.save();x.translate(cx,cy+bob+dy);x.rotate(rot);x.scale(tr.sx||1,tr.sy||1);x.drawImage(im,-w/2,-h/2,w,h);if(key===state.selectedPart){x.save();x.strokeStyle="#22d3ee";x.lineWidth=3/Math.max(tr.sx||1,0.2);x.setLineDash([7,4]);x.strokeRect(-w/2-3,-h/2-3,w+6,h+6);x.setLineDash([]);x.restore();}x.restore();
     }
   }
   async function preview(){const ch=state.characters.find(v=>v.id===state.selected);const rig=await makeRig({parts:ch?ch.parts:state.parts,transforms:ch?ch.transforms:state.transforms});draw(rig,state.previewFrame++);}
