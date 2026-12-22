@@ -290,6 +290,36 @@
     .badge-before { left: 8px; }
     .badge-after { right: 8px; color: #10b981; }
 
+    .output-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .output-actions button {
+      width: 100%;
+      margin-top: 0;
+      min-width: 0;
+      padding: 12px 8px;
+      font-size: 13px;
+    }
+
+    .add-layer-btn {
+      background-color: #2563eb;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    .add-layer-btn:hover { background-color: #1d4ed8; }
+
     .download-btn {
       margin-top: 12px;
       width: 100%;
@@ -379,9 +409,14 @@
         </div>
       </div>
 
-      <button id="downloadBtn" class="download-btn">
-        <span>⬇️</span> <span id="downloadText">Download 8K PNG Image</span>
-      </button>
+      <div class="output-actions">
+        <button id="downloadBtn" class="download-btn">
+          <span>⬇️</span> <span id="downloadText">Download 8K PNG</span>
+        </button>
+        <button id="addToLayerBtn" class="add-layer-btn" type="button">
+          <span>＋</span> <span>Add to Layer</span>
+        </button>
+      </div>
     </div>
   </div>
 
