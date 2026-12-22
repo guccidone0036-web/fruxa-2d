@@ -717,6 +717,22 @@ window.FRUXA_NLE = {
     }
     inp.value = "";
   },
+  setPathPoint: function (point) {
+    const t = this.tracks[this.selIdx];
+    if (!t || t.type === "cam") return alert("Pehle koi non-camera layer select karein!");
+    const pose = { x: t.x, y: t.y, scale: t.scale, rot: t.rot || 0, flipX: t.flipX || 1, opacity: t.opacity == null ? 1 : t.opacity };
+    if (point === "A") t.pathA = pose;
+    else t.pathZ = pose;
+    this.queueSave(); this.renderTracks(); this.requestDraw();
+  },
+  clearPath: function () {
+    const t = this.tracks[this.selIdx];
+    if (!t) return alert("Pehle koi layer select karein!");
+    if (!t.pathA && !t.pathZ) return;
+    if (!confirm("Is layer ki Path A / Path Z animation hata dein?")) return;
+    delete t.pathA; delete t.pathZ;
+    this.queueSave(); this.renderTracks(); this.requestDraw();
+  },
   addKeyframe: function () {
     const t = this.tracks[this.selIdx];
     if (!t) return alert("Pehle koi layer select karein!");
@@ -826,6 +842,20 @@ window.FRUXA_NLE = {
     }
   },
   getInterp: function (t, f) {
+    if (t.pathA && t.pathZ) {
+      const sec = f / this.fps;
+      const raw = Math.max(0, Math.min(1, (sec - t.start) / Math.max(0.1, t.dur)));
+      const r = raw * raw * (3 - 2 * raw);
+      const a = t.pathA, z = t.pathZ;
+      return { ...t,
+        x: a.x + (z.x - a.x) * r,
+        y: a.y + (z.y - a.y) * r,
+        scale: a.scale + (z.scale - a.scale) * r,
+        rot: (a.rot || 0) + ((z.rot || 0) - (a.rot || 0)) * r,
+        flipX: raw < 1 ? (a.flipX || 1) : (z.flipX || 1),
+        opacity: (a.opacity == null ? 1 : a.opacity) + ((z.opacity == null ? 1 : z.opacity) - (a.opacity == null ? 1 : a.opacity)) * r
+      };
+    }
     const keys = Object.keys(t.keyframes || {}).map(Number).sort((a, b) => a - b);
     if (!keys.length) return { ...t };
     if (f <= keys[0]) return { ...t, ...t.keyframes[keys[0]] };
