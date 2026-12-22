@@ -7,9 +7,16 @@ window.FRUXA_FLA = {
   resolveSym: function (ref, rawXmlMap, symCache, symIndex) {
     if (!ref) return null;
     if (symCache[ref]) return symCache[ref];
-    const cleanRef = ref.replace(/^\/+/, "");
-    const key = symIndex[cleanRef] || symIndex[cleanRef.toLowerCase()] || symIndex[cleanRef.split("/").pop().toLowerCase()];
-    if (!key || !rawXmlMap[key]) return null;
+    const cleanRef = String(ref).replace(/^\/+/, "").replace(/\\.xml$/i, "");
+    const baseRef = cleanRef.split("/").pop();
+    const candidates = [cleanRef, cleanRef.toLowerCase(), baseRef, baseRef.toLowerCase()];
+    let key = null;
+    for (const candidate of candidates) {
+      if (symIndex[candidate] && rawXmlMap[symIndex[candidate]]) { key = symIndex[candidate]; break; }
+      const direct = Object.keys(rawXmlMap).find(k => k.toLowerCase() === candidate.toLowerCase());
+      if (direct) { key = direct; break; }
+    }
+    if (!key) return null;
     const parsed = FRUXA_FLA_PARSER.parseTimelineXml(rawXmlMap[key]);
     symCache[ref] = parsed;
     return parsed;
@@ -55,7 +62,11 @@ window.FRUXA_FLA = {
         if (ins.alpha !== undefined && ins.alpha < 1) ctx.globalAlpha *= ins.alpha;
         if (mat) ctx.transform(mat[0], mat[1], mat[2], mat[3], mat[4], mat[5]);
         if (ins.isBmp) {
-          const im = bitmapsMap[ins.ref] || bitmapsMap[ins.ref.split("/").pop()];
+          const bitmapRef = String(ins.ref || "").replace(/^\/+/, "");
+          const bitmapBase = bitmapRef.split("/").pop();
+          const im = bitmapsMap[bitmapRef] || bitmapsMap[bitmapBase] ||
+            bitmapsMap[bitmapRef.toLowerCase()] || bitmapsMap[bitmapBase.toLowerCase()] ||
+            Object.keys(bitmapsMap).reduce((found, key) => found || (key.toLowerCase() === bitmapBase.toLowerCase() ? bitmapsMap[key] : null), null);
           if (im && im.complete && im.naturalWidth > 0) {
             ctx.drawImage(im, 0, 0);
             drew = true;
@@ -104,10 +115,15 @@ window.FRUXA_FLA = {
     const rawXmlMap = data.rawXmlMap || {}, symIndex = data.symIndex || {}, symCache = {}, bitmapsMap = {}, rawImgs = [];
     await Promise.all(Object.keys(data.bitmaps || {}).map(async path => {
       const im = new Image(), bytes = new Uint8Array(data.bitmaps[path]);
-      const url = URL.createObjectURL(new Blob([bytes], { type: /\.png$/i.test(path) ? "image/png" : "image/jpeg" }));
+      const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : "image/jpeg");
+      const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
       im.src = url;
       await new Promise(resolve => { if (im.complete && im.naturalWidth) resolve(); else { im.onload = resolve; im.onerror = resolve; } });
-      URL.revokeObjectURL(url); bitmapsMap[path.split("/").pop()] = im; rawImgs.push(im);
+      URL.revokeObjectURL(url);
+      const base = path.split("/").pop();
+      bitmapsMap[path] = im; bitmapsMap[base] = im;
+      bitmapsMap[path.toLowerCase()] = im; bitmapsMap[base.toLowerCase()] = im;
+      rawImgs.push(im);
     }));
     const mainTl = data.domXml ? FRUXA_FLA_PARSER.parseTimelineXml(data.domXml) : null;
     const firstSymKey = Object.keys(rawXmlMap)[0] || "", animLen = data.animLen || (mainTl ? mainTl.maxF : 60);
@@ -161,11 +177,12 @@ window.FRUXA_FLA = {
             symIndex[symName] = symName;
             symIndex[symName.toLowerCase()] = symName;
           } else if (val instanceof Uint8Array) {
-            const mime = /\.png$/i.test(path) ? "image/png" : "image/jpeg";
+            const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : "image/jpeg");
             const im = new Image();
             im.src = URL.createObjectURL(new Blob(new Array(val), { type: mime }));
             const shortName = path.split("/").pop();
-            bitmapsMap[shortName] = im;
+            bitmapsMap[path] = im; bitmapsMap[shortName] = im;
+            bitmapsMap[path.toLowerCase()] = im; bitmapsMap[shortName.toLowerCase()] = im;
             rawImgs.push(im);
           }
         }
