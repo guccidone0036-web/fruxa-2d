@@ -25,7 +25,7 @@
   function renderParts(){
     const host=$("cs_partsPlus");if(!host)return;
     const groups=[["Head & Face",["head","eyeL","eyeR","mouth","browL","browR"]],["Body",["body"]],["Arms",["upperArmL","lowerArmL","palmL","upperArmR","lowerArmR","palmR"]],["Legs & Feet",["upperLegL","lowerLegL","footL","upperLegR","lowerLegR","footR"]]];
-    host.innerHTML=groups.map(([name,keys])=>'<section style="margin:8px 0;padding:8px;border:1px solid #334155;border-radius:9px"><b style="color:#7dd3fc">'+name+'</b><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin-top:7px">'+keys.map(k=>{const label=PARTS.find(p=>p[0]===k)[1];return '<div style="min-height:92px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:7px;border:1px solid #475569;border-radius:9px;background:#111c32"><button class="btn '+(state.selectedPart===k?"btn-grn":"")+'" style="width:100%;min-height:42px;font-size:10px;justify-content:center;white-space:normal" onclick="FRUXA_CHARACTER_STUDIO.selectPart(&quot;'+k+'&quot;)">'+(state.parts[k]?"✓ ":"＋ ")+label+'</button><label style="display:block;font-size:10px;color:#cbd5e1">Upload<input type="file" accept="image/*" style="display:block;width:100%;font-size:9px;margin-top:4px" onchange="FRUXA_CHARACTER_STUDIO.upload(&quot;'+k+'&quot;,this)"></label></div>';}).join("")+'</div></section>').join("");
+    host.innerHTML=groups.map(([name,keys])=>'<section style="margin:8px 0;padding:8px;border:1px solid #334155;border-radius:9px"><b style="color:#7dd3fc">'+name+'</b><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:5px;margin-top:5px">'+keys.map(k=>{const label=PARTS.find(p=>p[0]===k)[1];return '<div style="min-height:66px;display:flex;flex-direction:column;justify-content:space-between;gap:3px;padding:5px;border:1px solid #475569;border-radius:9px;background:#111c32"><button class="btn '+(state.selectedPart===k?"btn-grn":"")+'" style="width:100%;min-height:30px;font-size:9px;justify-content:center;white-space:normal" onclick="FRUXA_CHARACTER_STUDIO.selectPart(&quot;'+k+'&quot;)">'+(state.parts[k]?"✓ ":"＋ ")+label+'</button><label style="display:block;font-size:9px;color:#cbd5e1">Upload<input type="file" accept="image/*" style="display:block;width:100%;font-size:8px;margin-top:2px" onchange="FRUXA_CHARACTER_STUDIO.upload(&quot;'+k+'&quot;,this)"></label></div>';}).join("")+'</div></section>').join("");
     const selected=state.selectedPart, t=selected?(state.transforms[selected]||{x:0,y:0,sx:1,sy:1,rot:0}):null;
     const panel=$("cs_transformPlus");if(!panel)return;
     if(!selected){panel.innerHTML='<small style="color:#94a3b8">Part select karein. Sirf selected part edit hoga.</small>';return;}
@@ -58,9 +58,30 @@
       sticky.appendChild(canvas);
       canvas.style.display="block";
       canvas.style.width="100%";
-      canvas.style.maxHeight="min(52vh,480px)";
+      canvas.style.maxHeight="min(34vh,300px)";
+      canvas.style.maxWidth="520px";
       canvas.style.objectFit="contain";
       stage.appendChild(sticky);
+      if(!canvas.dataset.csSelectBound){
+        canvas.dataset.csSelectBound="1";
+        canvas.addEventListener("click",function(event){
+          if(state.activePanel!=="parts")return;
+          const rect=canvas.getBoundingClientRect();
+          if(!rect.width||!rect.height)return;
+          const px=(event.clientX-rect.left)*canvas.width/rect.width;
+          const py=(event.clientY-rect.top)*canvas.height/rect.height;
+          const coords={body:[180,175,92,112],head:[180,85,90,90],eyeL:[161,82,15,10],eyeR:[199,82,15,10],mouth:[180,119,22,12],browL:[161,65,22,7],browR:[199,65,22,7],upperArmL:[119,166,28,65],upperArmR:[241,166,28,65],lowerArmL:[112,225,24,58],lowerArmR:[248,225,24,58],palmL:[110,280,30,28],palmR:[250,280,30,28],upperLegL:[158,286,34,62],upperLegR:[202,286,34,62],lowerLegL:[158,342,30,62],lowerLegR:[202,342,30,62],footL:[150,393,48,22],footR:[202,393,48,22]};
+          for(let i=state.partOrder.length-1;i>=0;i--){
+            const key=state.partOrder[i];if(!state.parts[key])continue;
+            const b=coords[key];if(!b)continue;
+            const tr=state.transforms[key]||{x:0,y:0,sx:1,sy:1,rot:0};
+            const cx=b[0]+(tr.x||0),cy=b[1]+(tr.y||0);
+            const dx=px-cx,dy=py-cy,angle=-(tr.rot||0)*Math.PI/180;
+            const rx=dx*Math.cos(angle)-dy*Math.sin(angle),ry=dx*Math.sin(angle)+dy*Math.cos(angle);
+            if(Math.abs(rx)<=b[2]*(tr.sx||1)/2+5&&Math.abs(ry)<=b[3]*(tr.sy||1)/2+5){selectPart(key);return;}
+          }
+        });
+      }
       if(addButton)sticky.appendChild(addButton);
     }
     const bodyRow=document.createElement("section");
@@ -69,7 +90,9 @@
     const bodyBuilder=left.querySelector("#cs_partsPlus")?.parentElement?.parentElement;
     if(bodyBuilder)bodyRow.appendChild(bodyBuilder);
     const transformPanel=$("cs_transformPlus");
-    if(transformPanel)bodyRow.appendChild(transformPanel);
+    const partsHost=$("cs_partsPlus");
+    if(transformPanel&&bodyBuilder&&partsHost)bodyBuilder.insertBefore(transformPanel,partsHost);
+    else if(transformPanel)bodyRow.appendChild(transformPanel);
     const animationRow=document.createElement("section");
     animationRow.style.cssText="width:100%;background:#0b1224;padding:10px;border:1px solid #64748b;border-radius:12px";
     animationRow.innerHTML='<b style="display:block;margin-bottom:8px">Animations</b><div id="cs_presetsPlus"></div>';
