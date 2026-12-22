@@ -69,7 +69,6 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
   <div style="width:100%;height:8px;background:#1e293b;border-radius:999px;overflow:hidden;margin-bottom:14px">
     <div id="flaLoadFill" style="width:0%;height:100%;background:linear-gradient(90deg,#a855f7,#38bdf8);transition:width .15s"></div>
   </div>
-  <button id="flaAddStageBtn" class="btn btn-grn" style="display:none;width:100%;justify-content:center;padding:10px;font-size:13px" onclick="FRUXA_FLA.confirmAddToLayer()">✅ Add to Layer</button>
 </div></div>
 <div id="histModal" class="ov" style="display:none"><div class="md">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="color:#38bdf8">📜 Saved Drafts & History</b><button class="btn btn-red" onclick="histModal.style.display='none'">✕</button></div>
@@ -260,11 +259,9 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
 <div class="drawer">
   <div id="tab_fla">
     <div id="flaStat" style="font-size:10.5px;color:#34d399;margin-bottom:5px">Ready Animated .FLA / .XFL / .ZIP characters add karein...</div>
-    <div id="charLibList" style="margin-bottom:6px"></div>
     <label class="btn btn-purp" style="width:100%;justify-content:center;padding:8px;font-size:11.5px">+ Upload .FLA / .XFL / .ZIP Characters<input type="file" accept=".fla,.xfl,.zip" multiple hidden onchange="FRUXA_FLA.importFiles(this)"></label>
   </div>
   <div id="tab_img" style="display:none">
-    <div id="imgLibList" style="margin-bottom:6px"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <label class="btn btn-org" style="flex:1;justify-content:center;padding:8px">+ PNG / PSD<input type="file" accept=".png,.jpg,.jpeg,.webp,.psd" multiple hidden onchange="FRUXA_NLE.addImageMedia(this)"></label>
       <label class="btn btn-grn" style="flex:1;justify-content:center;padding:8px">Set Background<input type="file" accept="image/*" hidden onchange="FRUXA_NLE.addBg(this)"></label>
@@ -272,12 +269,10 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
     </div>
   </div>
   <div id="tab_vid" style="display:none">
-    <div id="vidLibList" style="margin-bottom:6px"></div>
     <label class="btn btn-grn" style="width:100%;justify-content:center;padding:8px;font-size:11.5px">+ Add Video Clips (MP4 / WebM)<input type="file" accept="video/*,.mp4,.webm,.mov" multiple hidden onchange="FRUXA_NLE.addVideoMedia(this)"></label>
   </div>
   <div id="tab_aud" style="display:none">
     <div id="audioStat" style="font-size:10.5px;color:#34d399;margin-bottom:5px">MP3, WAV ya ZIP voice/music files add karein...</div>
-    <div id="audioLibList" style="margin-bottom:6px"></div>
     <label class="btn btn-purp" style="width:100%;justify-content:center;padding:8px;font-size:11.5px">+ Voice / Music (.MP3 / .WAV / .ZIP)<input type="file" accept=".mp3,.wav,.ogg,.m4a,.zip" multiple hidden onchange="FRUXA_2D_AUDIO.loadFiles(this)"></label>
   </div>
 
