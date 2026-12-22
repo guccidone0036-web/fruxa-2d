@@ -7,7 +7,7 @@
     ["upperLegL","Left Upper Leg"],["upperLegR","Right Upper Leg"],["lowerLegL","Left Lower Leg"],["lowerLegR","Right Lower Leg"],["footL","Left Foot"],["footR","Right Foot"]
   ];
   const STORE = "fruxa_character_studio_v1";
-  const state = { activePanel:"parts", parts:{}, transforms:{}, characters:[], selected:null, selectedPart:"head", partOrder:["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","eyeR","browL","browR","mouth"], actions:new Set(["idle"]), previewFrame:0, timer:null, manual:{}, activePreset:{}, undoStack:[], redoStack:[], history:[] };
+  const state = { activePanel:"parts", parts:{}, transforms:{}, characters:[], selected:null, selectedPart:"head", partOrder:["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","browL","mouth"], actions:new Set(["idle"]), previewFrame:0, timer:null, manual:{}, activePreset:{}, undoStack:[], redoStack:[], history:[] };
   const $ = id => document.getElementById(id);
   const esc = s => String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const defaults = () => Object.fromEntries(PARTS.map(([k])=>[k,{x:0,y:0,sx:1,sy:1,rot:0}]));
@@ -18,7 +18,7 @@ function checkpoint(){state.undoStack.push(snapshot());if(state.undoStack.length
 function restore(s){state.parts={...s.parts};state.transforms=JSON.parse(JSON.stringify(s.transforms));state.partOrder=[...s.order];state.selectedPart=s.selectedPart;renderParts();preview();}
 function undo(){if(!state.undoStack.length)return;state.redoStack.push(snapshot());restore(state.undoStack.pop());}
 function redo(){if(!state.redoStack.length)return;state.undoStack.push(snapshot());restore(state.redoStack.pop());}
-function deletePart(){const p=state.selectedPart;if(!p||!state.parts[p])return;checkpoint();delete state.parts[p];if(p==="eyeL")delete state.parts.eyeR;if(p==="browL")delete state.parts.browR;renderParts();preview();}
+function deletePart(){const p=state.selectedPart;if(!p||!state.parts[p])return;checkpoint();delete state.parts[p];renderParts();preview();}
 function finishTransform(){state._transformCheckpoint=false;}
 function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...ch.parts};state.transforms=JSON.parse(JSON.stringify(ch.transforms||defaults()));state.partOrder=[...ch.order];state.selectedPart="head";state.selected=null;state.mode="Idle";state.actions=new Set(["idle"]);state.activePreset={};state.manual={};state.activePanel="parts";render();preview();}
   function open(){const m=$("characterStudioModal");if(!m)return;m.style.display="grid";render();preview();}
@@ -26,9 +26,9 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
   function upload(part,input){
     const f=input.files&&input.files[0];if(!f)return;
     if(!f.type.startsWith("image/"))return alert("Image file upload karein.");
-    const reader=new FileReader();reader.onload=()=>{checkpoint();state.parts[part]=reader.result;if(part==="eyeL")state.parts.eyeR=reader.result;if(part==="browL")state.parts.browR=reader.result;renderParts();preview();};reader.readAsDataURL(f);
+    const reader=new FileReader();reader.onload=()=>{checkpoint();state.parts[part]=reader.result;if(part==="eyeL")delete state.parts.eyeR;if(part==="browL")delete state.parts.browR;renderParts();preview();};reader.readAsDataURL(f);
   }
-  function selectPart(part){state.selectedPart=(part==="eyeR"||part==="browR"?"eyeL":part);renderParts();preview();}
+  function selectPart(part){state.selectedPart=(part==="eyeR"?"eyeL":part==="browR"?"browL":part);renderParts();preview();}
   function setTransform(key,val){if(!state.selectedPart)return;const p=state.selectedPart;if(!state._transformCheckpoint){checkpoint();state._transformCheckpoint=true;}state.transforms[p]=state.transforms[p]||{x:0,y:0,sx:1,sy:1,rot:0};state.transforms[p][key]=+val;const out=$("cs_val_"+key);if(out)out.textContent=(key==="sx"||key==="sy"?Number(val).toFixed(2)+"x":key==="rot"?val+"°":val+"px");preview();}
   function renderParts(){
     const host=$("cs_partsPlus");if(!host)return;
@@ -54,7 +54,7 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
   }
   function zoom(direction){if(!state.selectedPart)return;const p=state.selectedPart;const t=state.transforms[p]||{x:0,y:0,sx:1,sy:1,rot:0};const next=Math.max(0.2,Math.min(3,Math.round(((t.sx||1)+direction*0.1)*100)/100));t.sx=next;t.sy=next;state.transforms[p]=t;renderParts();preview();}
   function setScale(value){if(!state.selectedPart)return;const p=state.selectedPart;const t=state.transforms[p]||{x:0,y:0,sx:1,sy:1,rot:0};const next=Math.max(0.2,Math.min(3,+value));t.sx=next;t.sy=next;state.transforms[p]=t;const out=$("cs_val_scale");if(out)out.textContent=next.toFixed(2)+"x";preview();}
-  function movePart(direction){const order=state.partOrder;const i=order.indexOf(state.selectedPart);const j=i+direction;if(i<0||j<0||j>=order.length)return;[order[i],order[j]]=[order[j],order[i]];renderParts();preview();}
+  function movePart(direction){const order=state.partOrder.filter(k=>k!=="eyeR"&&k!=="browR");const i=order.indexOf(state.selectedPart);const j=i+direction;if(i<0||j<0||j>=order.length)return;[order[i],order[j]]=[order[j],order[i]];renderParts();preview();}
   function resetPart(){if(!state.selectedPart)return;state.transforms[state.selectedPart]={x:0,y:0,sx:1,sy:1,rot:0};renderParts();preview();}
   function ensureUI(){
     const modal=$("characterStudioModal"),grid=modal&&modal.querySelector(".md > div:nth-child(2)");if(!grid||$("cs_partsPlus"))return;
@@ -91,7 +91,7 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
           if(!rect.width||!rect.height)return;
           const px=(event.clientX-rect.left)*canvas.width/rect.width;
           const py=(event.clientY-rect.top)*canvas.height/rect.height;
-          const coords={body:[180,175,92,112],head:[180,85,90,90],eyeL:[161,82,15,10],eyeR:[199,82,15,10],mouth:[180,119,22,12],browL:[161,65,22,7],browR:[199,65,22,7],upperArmL:[119,166,28,65],upperArmR:[241,166,28,65],lowerArmL:[112,225,24,58],lowerArmR:[248,225,24,58],palmL:[110,280,30,28],palmR:[250,280,30,28],upperLegL:[158,286,34,62],upperLegR:[202,286,34,62],lowerLegL:[158,342,30,62],lowerLegR:[202,342,30,62],footL:[150,393,48,22],footR:[202,393,48,22]};
+          const coords={body:[180,175,92,112],head:[180,85,90,90],eyeL:[180,82,76,24],eyeR:[180,82,76,24],mouth:[180,119,22,12],browL:[180,65,80,16],browR:[180,65,80,16],upperArmL:[119,166,28,65],upperArmR:[241,166,28,65],lowerArmL:[112,225,24,58],lowerArmR:[248,225,24,58],palmL:[110,280,30,28],palmR:[250,280,30,28],upperLegL:[158,286,34,62],upperLegR:[202,286,34,62],lowerLegL:[158,342,30,62],lowerLegR:[202,342,30,62],footL:[150,393,48,22],footR:[202,393,48,22]};
           for(let i=state.partOrder.length-1;i>=0;i--){
             const key=state.partOrder[i];if(!state.parts[key]&&!(key==="eyeR"&&state.parts.eyeL))continue;
             const b=coords[key];if(!b)continue;
@@ -178,12 +178,12 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
   function select(id){const ch=state.characters.find(v=>v.id===id);if(!ch)return;state.selected=id;state.parts={...ch.parts};state.transforms=ch.transforms||defaults();state.partOrder=ch.order||[...state.partOrder];state.selectedPart="head";render();preview();}
   function setAction(a,on){if(on)state.actions.add(a);else state.actions.delete(a);if(!state.actions.size)state.actions.add("idle");if(a!=="idle"&&on)state.actions.delete("idle");render();preview();}
   function imgFrom(src){return new Promise(resolve=>{if(!src)return resolve(null);const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=src;});}
-  async function makeRig(ch){const parts={};for(const [p] of PARTS)parts[p]=await imgFrom(ch.parts[p]);parts.eyeR=parts.eyeL;parts.browR=parts.browL;const transforms=JSON.parse(JSON.stringify(ch.transforms||state.transforms||{}));transforms.eyeR=transforms.eyeL||{x:0,y:0,sx:1,sy:1,rot:0};transforms.browR=transforms.browL||{x:0,y:0,sx:1,sy:1,rot:0};return {parts,transforms,order:ch.order||state.partOrder};}
+  async function makeRig(ch){const parts={};for(const [p] of PARTS)parts[p]=await imgFrom(ch.parts[p]);delete parts.eyeR;delete parts.browR;const transforms=JSON.parse(JSON.stringify(ch.transforms||state.transforms||{}));delete transforms.eyeR;delete transforms.browR;return {parts,transforms,order:(ch.order||state.partOrder).filter(k=>k!=="eyeR"&&k!=="browR")};}
   function draw(rig,frame){
     const c=$("characterStudioPreview");if(!c)return;const x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);x.fillStyle="#0b1224";x.fillRect(0,0,c.width,c.height);
     const t=frame*.12, mode=state.mode||"Normal Idle", walk=/Walk|Run/.test(mode)||state.actions.has("walk"), sit=/Sitting/.test(mode)||state.actions.has("sitting"), talk=/Talk/.test(mode)||state.actions.has("talk");
     const fast=/Fast/.test(mode), speed=fast?1.8:1, jump=mode==="Jump", kick=mode==="Kick", carry=mode==="Carrying", angry=mode==="Angry", bob=jump?Math.abs(Math.sin(t*2.4))*-42:walk?Math.abs(Math.sin(t*speed))*8:sit?3:Math.sin(t*.5)*2;
-    const coords={body:[180,175,92,112],head:[180,85,90,90],eyeL:[161,82,15,10],eyeR:[199,82,15,10],mouth:[180,119,22,12],browL:[161,65,22,7],browR:[199,65,22,7],upperArmL:[119,166,28,65],upperArmR:[241,166,28,65],lowerArmL:[112,225,24,58],lowerArmR:[248,225,24,58],palmL:[110,280,30,28],palmR:[250,280,30,28],upperLegL:[158,286,34,62],upperLegR:[202,286,34,62],lowerLegL:[158,342,30,62],lowerLegR:[202,342,30,62],footL:[150,393,48,22],footR:[202,393,48,22]};
+    const coords={body:[180,175,92,112],head:[180,85,90,90],eyeL:[180,82,76,24],eyeR:[180,82,76,24],mouth:[180,119,22,12],browL:[180,65,80,16],browR:[180,65,80,16],upperArmL:[119,166,28,65],upperArmR:[241,166,28,65],lowerArmL:[112,225,24,58],lowerArmR:[248,225,24,58],palmL:[110,280,30,28],palmR:[250,280,30,28],upperLegL:[158,286,34,62],upperLegR:[202,286,34,62],lowerLegL:[158,342,30,62],lowerLegR:[202,342,30,62],footL:[150,393,48,22],footR:[202,393,48,22]};
     const order=state.partOrder;
     for(const key of order){const im=rig.parts[key];if(!im)continue;const base=coords[key],tr=rig.transforms[key]||{x:0,y:0,sx:1,sy:1,rot:0};let [cx,cy,w,h]=base;cx+=tr.x||0;cy+=tr.y||0;
       let dx=0,dy=0,rot=(tr.rot||0)*Math.PI/180;
@@ -209,10 +209,10 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
     if(!window.FRUXA_RIG)return;
     window.FRUXA_RIG.drawRig=function(c,rig,action,frame,x,y,scale,rotDeg,opacity){
       const parts=rig.parts||{},tr=rig.transforms||{},t=frame*.12,walk=action==="walk"||action==="walk_talk",talk=action==="talk"||action==="walk_talk",sit=action==="sitting";
-      const coords={body:[0,-5,92,112],head:[0,-95,90,90],eyeL:[-19,-98,15,10],eyeR:[19,-98,15,10],mouth:[0,-61,22,12],browL:[-19,-115,22,7],browR:[19,-115,22,7],upperArmL:[-61,-14,28,65],upperArmR:[61,-14,28,65],lowerArmL:[-68,45,24,58],lowerArmR:[68,45,24,58],palmL:[-70,100,30,28],palmR:[70,100,30,28],upperLegL:[-22,105,34,62],upperLegR:[22,105,34,62],lowerLegL:[-22,161,30,62],lowerLegR:[22,161,30,62],footL:[-30,212,48,22],footR:[22,212,48,22]};
+      const coords={body:[0,-5,92,112],head:[0,-95,90,90],eyeL:[0,-98,76,24],eyeR:[0,-98,76,24],mouth:[0,-61,22,12],browL:[0,-115,80,16],browR:[0,-115,80,16],upperArmL:[-61,-14,28,65],upperArmR:[61,-14,28,65],lowerArmL:[-68,45,24,58],lowerArmR:[68,45,24,58],palmL:[-70,100,30,28],palmR:[70,100,30,28],upperLegL:[-22,105,34,62],upperLegR:[22,105,34,62],lowerLegL:[-22,161,30,62],lowerLegR:[22,161,30,62],footL:[-30,212,48,22],footR:[22,212,48,22]};
       const aliases={upperArmL:"armL",upperArmR:"armR",upperLegL:"legL",upperLegR:"legR"};
       c.save();c.globalAlpha=opacity==null?1:opacity;c.translate(x,y+(walk?Math.abs(Math.sin(t))*8:0));c.rotate((rotDeg||0)*Math.PI/180);c.scale(scale||1,scale||1);
-      const order=(rig.order||["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","eyeR","browL","browR","mouth"]).filter(k=>parts[k]);
+      const order=(rig.order||["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","browL","mouth"]).filter(k=>parts[k]&&k!=="eyeR"&&k!=="browR");
       for(const k of order){const im=parts[k]||parts[aliases[k]];if(!im)continue;const b=coords[k]||({armL:[-42,-14,28,65],armR:[42,-14,28,65],legL:[-22,105,34,75],legR:[22,105,34,75]}[k]);if(!b)continue;
         const q=tr[k]||{},w=b[2]*(q.sx||1),h=b[3]*(q.sy||1);let a=(q.rot||0)*Math.PI/180;if(walk&&(k.includes("Leg")||k.startsWith("foot")))a+=Math.sin(t+(k.endsWith("L")?0:Math.PI))*.42;if(walk&&(k.toLowerCase().includes("arm")||k.startsWith("palm")))a+=Math.sin(t+(k.endsWith("L")?Math.PI:0))*.3;if(talk&&k==="mouth")h*=.5+Math.abs(Math.sin(t*2.4))*1.5;
         c.save();c.translate(b[0]+(q.x||0),b[1]+(q.y||0));c.rotate(a);c.scale(q.sx||1,q.sy||1);c.drawImage(im,-b[2]/2,-b[3]/2,b[2],b[3]);c.restore();
