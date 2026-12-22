@@ -56,7 +56,7 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
   function zoom(direction){state.previewZoom=Math.max(0.5,Math.min(2.5,Math.round(((state.previewZoom||1)+direction*0.1)*100)/100));preview();}
   function setScale(value){if(!state.selectedPart)return;const p=state.selectedPart;const t=state.transforms[p]||{x:0,y:0,sx:1,sy:1,rot:0};const next=Math.max(0.2,Math.min(3,+value));t.sx=next;t.sy=next;state.transforms[p]=t;const out=$("cs_val_scale");if(out)out.textContent=next.toFixed(2)+"x";preview();}
   function setPartCategory(name){state.partCategory=name;renderParts();}
-  function movePart(direction){const order=state.partOrder.filter(k=>k!=="eyeR"&&k!=="browR");const i=order.indexOf(state.selectedPart);if(i<0)return;const [part]=order.splice(i,1);if(direction==="front")order.push(part);else if(direction==="back")order.unshift(part);else{const j=Math.max(0,Math.min(order.length,i+(direction>0?1:-1)));order.splice(j,0,part);}state.partOrder=order;checkpoint();renderParts();preview();}
+  function movePart(direction){const order=state.partOrder.filter(k=>k!=="eyeR"&&k!=="browR");const i=order.indexOf(state.selectedPart);if(i<0)return;checkpoint();const [part]=order.splice(i,1);if(direction==="front")order.push(part);else if(direction==="back")order.unshift(part);else{const j=Math.max(0,Math.min(order.length,i+(direction>0?1:-1)));order.splice(j,0,part);}state.partOrder=order;renderParts();preview();}
   function resetPart(){if(!state.selectedPart)return;state.transforms[state.selectedPart]={x:0,y:0,sx:1,sy:1,rot:0};renderParts();preview();}
   function ensureUI(){
     const modal=$("characterStudioModal"),grid=modal&&modal.querySelector(".md > div:nth-child(2)");if(!grid||$("cs_partsPlus"))return;
