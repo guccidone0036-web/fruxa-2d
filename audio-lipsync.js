@@ -8,6 +8,7 @@ window.FRUXA_2D_AUDIO = {
     const files = Array.from(inp.files || []);
     if (!files.length) return;
     const st = document.getElementById("audioStat");
+    const firstNewTrack = this.tracks.length;
     for (const f of files) {
       if (/\.zip$/i.test(f.name) && window.FRUXA_FLA) {
         const JSZip = await FRUXA_FLA.loadJSZip();
@@ -24,7 +25,7 @@ window.FRUXA_2D_AUDIO = {
     }
     inp.value = "";
     if (st) st.textContent = `✅ ${this.tracks.length} Audio tracks ready!`;
-    this.renderList();
+    if (this.tracks.length > firstNewTrack) this.useTrack(firstNewTrack);
   },
   useTrack: function (idx) {
     const tr = this.tracks[idx];
