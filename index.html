@@ -407,7 +407,7 @@ async function fruxaUpscaleAddToLayer(){
     if(!canvas||!canvas.width||!canvas.height) throw new Error("Pehle image upload karke upscale karein.");
     const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("Upscaled image export nahi ho payi.")),"image/png"));
     const label=doc.getElementById("fileName")?.textContent||"Fruxa_Upscaled";
-    const name=label.replace(/\\.[^.]+$/,"").replace(/[^a-zA-Z0-9_-]/g,"_")+"_8K.png";
+    const name=(label.split(".").slice(0,-1).join(".")||label).replace(/[^a-zA-Z0-9_-]/g,"_")+"_8K.png";
     const file=new File([blob],name,{type:"image/png"});
     await FRUXA_NLE.addImageMedia({files:[file],value:""});
     fruxaCloseUpscale();
