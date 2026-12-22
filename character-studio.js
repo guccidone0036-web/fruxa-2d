@@ -48,8 +48,10 @@
       sticky.style.cssText="position:sticky;top:8px;z-index:5;align-self:start;background:#0b1224;padding:8px;border:1px solid #334155;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)";
       right.insertBefore(sticky,canvas);
       sticky.appendChild(canvas);
+      const transformPanel=$("cs_transformPlus");
+      if(transformPanel) sticky.appendChild(transformPanel);
       sticky.appendChild(addButton);
-      canvas.style.maxHeight="min(42vh,380px)";
+      canvas.style.maxHeight="min(36vh,320px)";
     }
     const anim=document.createElement("div");anim.innerHTML='<div style="margin-top:12px;border-top:1px solid #334155;padding-top:9px"><b>Animation Presets (10 each)</b><div id="cs_presetsPlus"></div><div style="margin-top:8px"><b>Manual Animation</b><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'arms\',\'swing\')">Arm swing</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'legs\',\'step\')">Leg step</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'mouth\',\'talk\')">Mouth move</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'eyes\',\'blink\')">Blink</button><button class="btn" onclick="FRUXA_CHARACTER_STUDIO.manualSet(\'brows\',\'raise\')">Eyebrow raise</button><button class="btn btn-red" onclick="FRUXA_CHARACTER_STUDIO.manualClear()">Clear manual</button></div><small style="color:#94a3b8">Manual controls add independent part movement to preview.</small></div></div>';
     right.appendChild(anim);
