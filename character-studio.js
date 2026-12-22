@@ -236,7 +236,12 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
       const order=(rig.order||["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","browL","mouth"]).filter(k=>parts[k]&&k!=="eyeR"&&k!=="browR");
       for(const k of order){const im=parts[k]||parts[aliases[k]];if(!im)continue;const b=coords[k]||({armL:[-42,-14,28,65],armR:[42,-14,28,65],legL:[-22,105,34,75],legR:[22,105,34,75]}[k]);if(!b)continue;
         const q=tr[k]||{},w=b[2]*(q.sx||1),h=b[3]*(q.sy||1);let a=((q.rot||0)+(rig.bones&&rig.bones[k]||0))*Math.PI/180;if(walk&&(k.includes("Leg")||k.startsWith("foot")))a+=Math.sin(t+(k.endsWith("L")?0:Math.PI))*.42;if(walk&&(k.toLowerCase().includes("arm")||k.startsWith("palm")))a+=Math.sin(t+(k.endsWith("L")?Math.PI:0))*.3;if(talk&&k==="mouth")h*=.5+Math.abs(Math.sin(t*2.4))*1.5;
-        c.save();c.translate(b[0]+(q.x||0),b[1]+(q.y||0));c.rotate(a);c.scale(q.sx||1,q.sy||1);c.drawImage(im,-b[2]/2,-b[3]/2,b[2],b[3]);c.restore();
+        let px=b[0]+(q.x||0),py=b[1]+(q.y||0);
+        const parentMap={lowerArmL:"upperArmL",lowerArmR:"upperArmR",palmL:"lowerArmL",palmR:"lowerArmR",lowerLegL:"upperLegL",lowerLegR:"upperLegR",footL:"lowerLegL",footR:"lowerLegR"};
+        const parent=parentMap[k];
+        if(parent&&coords[parent]){const pb=coords[parent],pt=tr[parent]||{},jx=pb[0]+(pt.x||0),jy=pb[1]-pb[3]/2+(pt.y||0),pa=((rig.bones&&rig.bones[parent])||0)*Math.PI/180,dx=px-jx,dy=py-jy;px=jx+dx*Math.cos(pa)-dy*Math.sin(pa);py=jy+dx*Math.sin(pa)+dy*Math.cos(pa);}
+        const pivoted=/^(upperArm|lowerArm|upperLeg|lowerLeg)/.test(k);
+        c.save();c.translate(px,py+(pivoted?-b[3]/2:0));c.rotate(a);c.scale(q.sx||1,q.sy||1);c.drawImage(im,-b[2]/2,pivoted?0:-b[3]/2,b[2],b[3]);c.restore();
       }c.restore();
     };
   }
