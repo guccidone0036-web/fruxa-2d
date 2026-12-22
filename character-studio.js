@@ -86,13 +86,23 @@
 
   }
   const categories={Legs:["step","stride","kick","bend","lift","cross","stretch","march","shuffle","bounce"],Hands:["swing","wave","reach","raise","point","clap","hold","open","close","rotate"],Mouth:["viseme-A","viseme-E","viseme-I","viseme-O","viseme-U","small-talk","wide-talk","smile-talk","frown-talk","lip-sync"],Eyes:["blink-soft","blink-fast","blink-double","wink-left","wink-right","squint","wide-open","look-left","look-right","natural-blink"],Eyebrows:["raise","lower","left-up","right-up","both-up","frown","surprised","angry","sad","expressive"]};
+  const modes=["Idle","Talk","Sitting","Sitting + Talk","Walk","Talk + Walk","Normal Run","Fast Run","Jump","Kick","Carrying","Angry"];
   function renderPresets(){
     const host=$("cs_presetsPlus");if(!host)return;
-    host.innerHTML=Object.entries(categories).map(([cat,items])=>'<details style="margin:5px 0"><summary style="cursor:pointer;color:#c4b5fd">'+cat+' — 10 animations</summary><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:5px">'+items.map((v,i)=>'<button class="btn '+(state.activePreset[cat]===v?"btn-grn":"")+'" style="font-size:10px" onclick="FRUXA_CHARACTER_STUDIO.playPreset(\''+cat+'\',\''+v+'\')">'+(i+1)+'. '+v+'</button>').join("")+'</div><button class="btn btn-red" style="margin-top:4px" onclick="FRUXA_CHARACTER_STUDIO.stopPreset(\''+cat+'\')">Stop '+cat+'</button></details>').join("")+'<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin-top:8px">'+["Normal Idle","Idle + Talk","Normal Sitting","Sitting + Talk","Normal Walk","Fast Walk","Normal Run","Fast Run"].map(v=>'<button class="btn" onclick="FRUXA_CHARACTER_STUDIO.setMode(\''+v+'\')">'+v+'</button>').join("")+'</div>';
+    host.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:7px">'+modes.map(v=>'<button class="btn '+(state.mode===v?"btn-grn":"")+'" style="min-height:38px" onclick="FRUXA_CHARACTER_STUDIO.setMode(\\''+v+'\\')">'+v+'</button>').join("")+'</div>';
   }
   function playPreset(cat,v){state.activePreset[cat]=v;renderPresets();preview();}
   function stopPreset(cat){delete state.activePreset[cat];renderPresets();preview();}
-  function setMode(v){state.mode=v;state.actions.clear();if(/Sitting/.test(v))state.actions.add("sitting");else if(/Walk/.test(v)||/Run/.test(v))state.actions.add("walk");else state.actions.add("idle");if(/Talk/.test(v))state.actions.add("talk");render();preview();}
+  function setMode(v){
+    state.mode=v;
+    state.actions.clear();
+    if(/Sitting/.test(v))state.actions.add("sitting");
+    else if(/Walk/.test(v)||/Run/.test(v))state.actions.add("walk");
+    else if(v==="Talk")state.actions.add("talk");
+    else state.actions.add("idle");
+    if(/Talk/.test(v))state.actions.add("talk");
+    renderPresets();preview();
+  }
   function manualSet(k,v){state.manual[k]=v;preview();}
   function manualClear(){state.manual={};preview();}
   function render(){
