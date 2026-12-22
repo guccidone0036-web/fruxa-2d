@@ -7,7 +7,7 @@
     ["upperLegL","Left Upper Leg"],["upperLegR","Right Upper Leg"],["lowerLegL","Left Lower Leg"],["lowerLegR","Right Lower Leg"],["footL","Left Foot"],["footR","Right Foot"]
   ];
   const STORE = "fruxa_character_studio_v1";
-  const state = { activePanel:"parts", parts:{}, transforms:{}, characters:[], selected:null, selectedPart:"head", partOrder:["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","browL","mouth"], actions:new Set(["idle"]), previewFrame:0, previewZoom:1, timer:null, manual:{}, bones:{upperArmL:0,lowerArmL:0,upperArmR:0,lowerArmR:0,upperLegL:0,lowerLegL:0,upperLegR:0,lowerLegR:0,head:0}, activePreset:{}, undoStack:[], redoStack:[], history:[] };
+  const state = { activePanel:"parts", parts:{}, transforms:{}, characters:[], selected:null, selectedPart:"head", partOrder:["upperLegL","upperLegR","lowerLegL","lowerLegR","footL","footR","body","upperArmL","upperArmR","lowerArmL","lowerArmR","palmL","palmR","head","eyeL","browL","mouth"], actions:new Set(["idle"]), previewFrame:0, previewZoom:1, timer:null, manual:{}, bones:{upperArmL:0,lowerArmL:0,upperArmR:0,lowerArmR:0,upperLegL:0,lowerLegL:0,upperLegR:0,lowerLegR:0,head:0}, activePreset:{}, undoStack:[], redoStack:[], history:[], imageCache:new Map() };
   const $ = id => document.getElementById(id);
   const esc = s => String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const defaults = () => Object.fromEntries(PARTS.map(([k])=>[k,{x:0,y:0,sx:1,sy:1,rot:0}]));
@@ -186,7 +186,14 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
   }
   function select(id){const ch=state.characters.find(v=>v.id===id);if(!ch)return;state.selected=id;state.parts={...ch.parts};state.transforms=ch.transforms||defaults();state.bones={...(ch.bones||state.bones)};state.partOrder=ch.order||[...state.partOrder];state.selectedPart="head";render();preview();}
   function setAction(a,on){if(on)state.actions.add(a);else state.actions.delete(a);if(!state.actions.size)state.actions.add("idle");if(a!=="idle"&&on)state.actions.delete("idle");render();preview();}
-  function imgFrom(src){return new Promise(resolve=>{if(!src)return resolve(null);const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=src;});}
+  function imgFrom(src){
+    if(!src)return Promise.resolve(null);
+    if(state.imageCache.has(src))return state.imageCache.get(src);
+    const task=new Promise(resolve=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=src;});
+    state.imageCache.set(src,task);
+    if(state.imageCache.size>120){const first=state.imageCache.keys().next().value;state.imageCache.delete(first);}
+    return task;
+  }
   async function makeRig(ch){const parts={};for(const [p] of PARTS)parts[p]=await imgFrom(ch.parts[p]);delete parts.eyeR;delete parts.browR;const transforms=JSON.parse(JSON.stringify(ch.transforms||state.transforms||{}));delete transforms.eyeR;delete transforms.browR;return {parts,transforms,bones:{...(ch.bones||state.bones)},order:(ch.order||state.partOrder).filter(k=>k!=="eyeR"&&k!=="browR")};}
   function draw(rig,frame){
     const c=$("characterStudioPreview");if(!c)return;const x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);x.fillStyle="#0b1224";x.fillRect(0,0,c.width,c.height);x.save();const cameraZoom=state.previewZoom||1;x.translate(c.width/2,c.height/2);x.scale(cameraZoom,cameraZoom);x.translate(-c.width/2,-c.height/2);
@@ -202,7 +209,11 @@ function loadHistory(i){const ch=state.history[i];if(!ch)return;state.parts={...
       if((key==="eyeL"||key==="eyeR")&&state.activePreset.Eyes){if(/blink|wink|squint/.test(state.activePreset.Eyes)&&Math.sin(t*4)>.72)h*=.12;}
       if(key.startsWith("brow")&&angry)dy=5;if(key.startsWith("brow")&&state.activePreset.Eyebrows){if(/raise|surpris/.test(state.activePreset.Eyebrows))dy=-5;if(/lower|angry|frown/.test(state.activePreset.Eyebrows))dy=5;}
       if(state.manual.legs&&key.includes("Leg"))rot+=Math.sin(t*2)*.35;if(state.manual.arms&&key.toLowerCase().includes("arm"))rot+=Math.sin(t*2)*.4;if(state.manual.mouth&&key==="mouth")h*=.5+Math.abs(Math.sin(t*3))*1.5;if(state.manual.eyes&&key.startsWith("eye")&&Math.sin(t*3)>.6)h*=.1;if(state.manual.brows&&key.startsWith("brow"))dy=-6;
-      x.save();x.translate(cx,cy+bob+dy);x.rotate(rot);x.scale(tr.sx||1,tr.sy||1);x.drawImage(im,-w/2,-h/2,w,h);if(key===state.selectedPart){x.save();x.strokeStyle="#22d3ee";x.lineWidth=3/Math.max(tr.sx||1,0.2);x.setLineDash([7,4]);x.strokeRect(-w/2-3,-h/2-3,w+6,h+6);x.setLineDash([]);x.restore();}x.restore();
+      const parentMap={lowerArmL:"upperArmL",lowerArmR:"upperArmR",palmL:"lowerArmL",palmR:"lowerArmR",lowerLegL:"upperLegL",lowerLegR:"upperLegR",footL:"lowerLegL",footR:"lowerLegR"};
+      const parent=parentMap[key];
+      if(parent){const pb=coords[parent];const pt=state.transforms[parent]||{x:0,y:0};const px=pb[0]+(pt.x||0),py=pb[1]-pb[3]/2+(pt.y||0);let pa=(state.bones[parent]||0)*Math.PI/180;if(walk&&parent.toLowerCase().includes("arm"))pa+=Math.sin(t*speed+(parent.endsWith("L")?Math.PI:0))*.35;if(walk&&parent.includes("Leg"))pa+=Math.sin(t*speed+(parent.endsWith("L")?0:Math.PI))*.42;const rx=cx-px,ry=cy-py;cx=px+rx*Math.cos(pa)-ry*Math.sin(pa);cy=py+rx*Math.sin(pa)+ry*Math.cos(pa);}
+      const pivoted=/^(upperArm|lowerArm|upperLeg|lowerLeg)/.test(key);
+      x.save();x.translate(cx,cy+(pivoted?-h/2:0)+bob+dy);x.rotate(rot);x.scale(tr.sx||1,tr.sy||1);x.drawImage(im,-w/2,pivoted?0:-h/2,w,h);if(key===state.selectedPart){x.save();x.strokeStyle="#22d3ee";x.lineWidth=3/Math.max(tr.sx||1,0.2);x.setLineDash([7,4]);x.strokeRect(-w/2-3,pivoted?-3:-h/2-3,w+6,h+6);x.setLineDash([]);x.restore();}x.restore();
     }
     x.restore();
   }
