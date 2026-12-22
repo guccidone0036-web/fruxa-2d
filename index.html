@@ -279,17 +279,14 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
     <input id="dockMusicFile" type="file" accept=".mp3,.wav,.ogg,.m4a,.zip" multiple hidden onchange="FRUXA_2D_AUDIO.loadFiles(this)">
   </div>
 
-  <div id="selCtxBar" style="display:none;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin-top:10px">
-    <div style="display:flex;flex-direction:column;gap:5px">
-      <button class="btn btn-purp" style="justify-content:center" onclick="FRUXA_NLE.togglePanel('animPanel')">Animations</button>
-      <button class="btn" style="justify-content:center" onclick="FRUXA_NLE.togglePanel('blendPanel')">Blending</button>
-      <button class="btn btn-org" style="justify-content:center" onclick="FRUXA_NLE.togglePanel('fxPanel')">Effects</button>
-    </div>
-
-    <div style="display:flex;flex-direction:column;gap:5px">
-      <button class="btn btn-grn" style="justify-content:center" onclick="FRUXA_NLE.togglePanel('attachPanel')">Auto Attach</button>
-      <button class="btn" style="justify-content:center" onclick="FRUXA_NLE.togglePanel('cropPanel')">Crop</button>
-      <button class="btn btn-purp" style="justify-content:center" onclick="FRUXA_NLE.togglePanel('speedPanel')">Speed / Loop</button>
+  <div id="selCtxBar" style="display:none;grid-template-columns:1fr;gap:4px;align-items:center;margin-top:10px">
+    <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;width:100%">
+      <button class="btn btn-purp" style="justify-content:center;min-width:0;padding:7px 2px;font-size:9px;white-space:nowrap" onclick="FRUXA_NLE.togglePanel('animPanel')">Animations</button>
+      <button class="btn btn-grn" style="justify-content:center;min-width:0;padding:7px 2px;font-size:9px;white-space:nowrap" onclick="FRUXA_NLE.togglePanel('attachPanel')">Auto Attach</button>
+      <button class="btn" style="justify-content:center;min-width:0;padding:7px 2px;font-size:9px;white-space:nowrap" onclick="FRUXA_NLE.togglePanel('blendPanel')">Blending</button>
+      <button class="btn" style="justify-content:center;min-width:0;padding:7px 2px;font-size:9px;white-space:nowrap" onclick="FRUXA_NLE.togglePanel('cropPanel')">Crop</button>
+      <button class="btn btn-org" style="justify-content:center;min-width:0;padding:7px 2px;font-size:9px;white-space:nowrap" onclick="FRUXA_NLE.togglePanel('fxPanel')">Effects</button>
+      <button class="btn btn-purp" style="justify-content:center;min-width:0;padding:7px 2px;font-size:9px;white-space:nowrap" onclick="FRUXA_NLE.togglePanel('speedPanel')">Speed/Loop</button>
     </div>
   </div>
 
