@@ -54,7 +54,7 @@
     if(canvas){
       const sticky=document.createElement("div");
       sticky.id="cs_stickyPreview";
-      sticky.style.cssText="width:min(100%,760px);margin:0 auto;display:flex;flex-direction:column;align-items:center;background:#0b1224;padding:10px;border:1px solid #334155;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)";
+      sticky.style.cssText="position:sticky;top:8px;z-index:50;align-self:center;width:min(100%,760px);margin:0 auto;display:flex;flex-direction:column;align-items:center;background:#0b1224;padding:10px;border:1px solid #334155;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)";
       sticky.appendChild(canvas);
       canvas.style.display="block";
       canvas.style.width="100%";
