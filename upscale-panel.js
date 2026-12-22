@@ -10,6 +10,7 @@ const previewContainer = document.getElementById('previewContainer');
 const beforeImg = document.getElementById('beforeImg');
 const afterImg = document.getElementById('afterImg');
 const downloadBtn = document.getElementById('downloadBtn');
+const addToLayerBtn = document.getElementById('addToLayerBtn');
 const downloadText = document.getElementById('downloadText');
 const resetBtn = document.getElementById('resetBtn');
 const canvas = document.getElementById('processCanvas');
@@ -249,6 +250,16 @@ downloadBtn.addEventListener('click', () => {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+});
+
+// Add the upscaled PNG directly to the Fruxa 2D layer.
+addToLayerBtn.addEventListener('click', () => {
+  if (!canvas.width || !canvas.height) return;
+  if (typeof window.parent.fruxaUpscaleAddToLayer !== 'function') {
+    alert('Add to Layer is available when opened inside Fruxa 2D.');
+    return;
+  }
+  window.parent.fruxaUpscaleAddToLayer();
 });
 
 // Reset Handler
