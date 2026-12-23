@@ -93,7 +93,7 @@ window.FRUXA_NLE = {
         totalSec: this.totalSec,
         curSec: this.curSec,
         thumb,
-        audioTracks: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.tracks.map(t => ({ name:t.name, blob:t.blob || null, dataUrl:t.dataUrl || "" })) : [],
+        audioTracks: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.tracks.map(t => ({ name:t.name, blob:t.blob || null, dataUrl:t.blob ? "" : (t.dataUrl || "") })) : [],
         audioActiveIndex: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.tracks.findIndex(t => t.url === (FRUXA_2D_AUDIO.au && (FRUXA_2D_AUDIO.au.currentSrc || FRUXA_2D_AUDIO.au.src))) : -1,
         audioVol: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.vol : 1,
         audioPitch: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.pitch : 1,
