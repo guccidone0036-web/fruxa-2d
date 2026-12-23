@@ -133,15 +133,25 @@ window.FRUXA_2D_EXPORT = {
       const off=document.createElement("canvas");off.width=w;off.height=h;
       const ctx=off.getContext("2d",{alpha:false,desynchronized:true});if(!ctx)throw new Error("4K export canvas start nahi hua.");
       ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
-      const codecCandidates=["avc1.640033","avc1.4d4033","avc1.42e033"];let videoConfig=null;
+      const level = (w >= 3840 || h >= 2160) ? "033" : ((w >= 2560 || h >= 1440) ? "032" : "028");
+      const codecCandidates=[`avc1.640${level}`,`avc1.4d40${level}`,`avc1.42e0${level}`];
+      let videoConfig=null;
+      const accelerationModes=["prefer-hardware","no-preference","prefer-software"];
+      const bitrates=[bitrate,Math.min(bitrate,80000000),Math.min(bitrate,60000000),Math.min(bitrate,40000000),Math.min(bitrate,24000000)];
       for(const codec of codecCandidates){
-        const candidate={codec,width:w,height:h,bitrate,framerate:fps,hardwareAcceleration:"prefer-hardware",latencyMode:"realtime",bitrateMode:"constant"};
-        try{const support=await VideoEncoder.isConfigSupported(candidate);if(support.supported){videoConfig=support.config;break;}}catch(e){}
+        for(const acceleration of accelerationModes){
+          for(const targetBitrate of [...new Set(bitrates)]){
+            const candidate={codec,width:w,height:h,bitrate:targetBitrate,framerate:fps,hardwareAcceleration:acceleration,latencyMode:"realtime",bitrateMode:"constant"};
+            try{const support=await VideoEncoder.isConfigSupported(candidate);if(support.supported){videoConfig=support.config;break;}}catch(e){}
+          }
+          if(videoConfig)break;
+        }
+        if(videoConfig)break;
       }
       if(!videoConfig)throw new Error("Is phone/browser mein 4K H.264 WebCodecs encoder support nahi hai. Chrome update ya lower resolution try karein.");
       const audioTrack=window.FRUXA_2D_AUDIO?.au;let audioConfig=null;
       if(audioTrack){
-        if(!window.AudioEncoder||!window.AudioData)throw new Error("Is browser mein AAC audio encoding support nahi hai.");
+        if(!window.AudioEncoder||!window.AudioData)throw new Error("Is browser mein AAC audio encoding support nahi hai; MP4 fallback try hoga.");
         audioCtx=new(window.AudioContext||window.webkitAudioContext)({sampleRate:48000});await audioCtx.resume();
         const ac={codec:"mp4a.40.2",sampleRate:audioCtx.sampleRate,numberOfChannels:2,bitrate:192000};
         const as=await AudioEncoder.isConfigSupported(ac);if(!as.supported)throw new Error("Phone ka browser AAC audio encoder support nahi karta.");audioConfig=as.config;
@@ -191,7 +201,7 @@ window.FRUXA_2D_EXPORT = {
     }catch(err){
       cleanup();
       if(this.cancelled)return;
-      if(info)info.textContent="Hardware encoder compatibility issue — normal MP4/WebM export par switch kar rahe hain…";
+      if(info)info.textContent="Hardware encoder issue — MP4 compatible fallback try kar rahe hain…";
       this.forceMediaRecorderOnce=true;
       await this.startRender();
       return;
@@ -249,7 +259,7 @@ window.FRUXA_2D_EXPORT = {
       stream = off.captureStream(fps);
       this.stream = stream;
 
-      // Keep MP4 where supported; otherwise use a browser-supported WebM encoder.
+      // MP4/H.264 only. Never silently save a WebM file under an MP4 workflow.
       const candidates = [
         // H.264 High Profile Level 5.1 supports 4K at 30 FPS and is
         // preferred for broadly compatible MP4 playback.
@@ -258,15 +268,11 @@ window.FRUXA_2D_EXPORT = {
         'video/mp4;codecs="avc1.42e033"',
         "video/mp4;codecs=avc1",
         "video/mp4",
-        // Fallback only on browsers that cannot record H.264 MP4.
-        "video/webm;codecs=vp9",
-        "video/webm;codecs=vp8",
-        "video/webm"
       ];
       const supported = candidates.filter(m => {
         try { return !MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(m); } catch (e) { return false; }
       });
-      if (!supported.length) supported.push("");
+      if (!supported.length) throw new Error("Is browser mein MP4/H.264 recording supported nahi hai. Chrome update karein ya 1080p/1440p try karein.");
       const au = window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au;
       let audioIncluded = false;
       if (au) {
@@ -343,13 +349,14 @@ window.FRUXA_2D_EXPORT = {
       if (result.error) throw result.error;
       if (this.cancelled) { cleanup(); return; }
 
-      const actualType = rec.mimeType || chosenMime || "video/webm";
+      const actualType = rec.mimeType || chosenMime || "video/mp4";
       const isMp4 = actualType.toLowerCase().includes("mp4");
+      if (!isMp4) throw new Error("MP4 encoder available nahi hua. WebM file banane ke bajay export rok diya gaya.");
       const rawBlob = new Blob(chunks, { type: actualType });
       if (!rawBlob.size) throw new Error("Video file create nahi hui. Dobara export try karein.");
       const finalBlob = isMp4 ? await this.patchDurationHeader(rawBlob, activeDur) : rawBlob;
       const actualMbps = rec.videoBitsPerSecond ? (rec.videoBitsPerSecond / 1000000).toFixed(1) : "unknown";
-      const ext = isMp4 ? "mp4" : "webm";
+      const ext = "mp4";
       const a = document.createElement("a");
       const objectUrl = URL.createObjectURL(finalBlob);
       a.href = objectUrl;
