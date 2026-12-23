@@ -10,19 +10,17 @@ window.FRUXA_2D_AUDIO = {
     const st = document.getElementById("audioStat");
     const firstNewTrack = this.tracks.length;
     for (const f of files) {
-      const fileDataUrl = await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || "")); reader.onerror = () => resolve(""); reader.readAsDataURL(f); });
       if (/\.zip$/i.test(f.name) && window.FRUXA_FLA) {
         const JSZip = await FRUXA_FLA.loadJSZip();
         const zip = await JSZip.loadAsync(f);
         for (const p of Object.keys(zip.files)) {
           if (!zip.files[p].dir && /\.(mp3|wav|ogg|m4a)$/i.test(p)) {
             const blob = await zip.files[p].async("blob");
-            const dataUrl = await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || "")); reader.onerror = () => resolve(""); reader.readAsDataURL(blob); });
-            this.tracks.push({ name: p.split("/").pop(), url: URL.createObjectURL(blob), blob, dataUrl });
+            this.tracks.push({ name: p.split("/").pop(), url: URL.createObjectURL(blob), blob });
           }
         }
       } else {
-        this.tracks.push({ name: f.name, url: URL.createObjectURL(f), blob: f, dataUrl: fileDataUrl });
+        this.tracks.push({ name: f.name, url: URL.createObjectURL(f), blob: f });
       }
     }
     inp.value = "";
