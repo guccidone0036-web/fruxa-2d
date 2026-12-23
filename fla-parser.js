@@ -109,6 +109,26 @@ window.FRUXA_FLA_PARSER = {
     );
   },
 
+  readShadow: function (el) {
+    const filters = el.querySelector(":scope > filters");
+    if (!filters) return null;
+    const filter = filters.querySelector("DropShadowFilter, GlowFilter");
+    if (!filter || filter.getAttribute("hideObject") === "true") return null;
+    const color = (filter.getAttribute("color") || "#000000").toUpperCase();
+    const strength = Math.max(0, Math.min(1, +(filter.getAttribute("strength") || 1)));
+    const alpha = filter.getAttribute("alpha") !== null ? Math.max(0, Math.min(1, +filter.getAttribute("alpha"))) : strength;
+    const blurX = Math.max(0, +(filter.getAttribute("blurX") || 0));
+    const blurY = Math.max(0, +(filter.getAttribute("blurY") || blurX));
+    const angle = +(filter.getAttribute("angle") || 0) * Math.PI / 180;
+    const distance = filter.tagName === "GlowFilter" ? 0 : +(filter.getAttribute("distance") || 0);
+    return {
+      color: this.hexToRgba(color, alpha),
+      blur: Math.max(0, (blurX + blurY) / 2),
+      x: Math.cos(angle) * distance,
+      y: Math.sin(angle) * distance
+    };
+  },
+
   hexToRgba: function (hex, alpha) {
     const c = (hex || "#000000").replace("#", "");
     const r = parseInt(c.slice(0, 2), 16) || 0;
@@ -298,7 +318,7 @@ window.FRUXA_FLA_PARSER = {
         ch.querySelectorAll("FillStyle").forEach(fs => { localFills[fs.getAttribute("index")] = this.parseFillDef(fs); });
         ch.querySelectorAll("StrokeStyle").forEach(ss => {
           const sc = ss.querySelector("SolidColor");
-          localStrokes[ss.getAttribute("index")] = { color: sc ? (sc.getAttribute("color") || "#0f172a") : "#0f172a", w: Math.max(1, +(ss.getAttribute("weight") || 1.5)) };
+          localStrokes[ss.getAttribute("index")] = { color: sc ? (sc.getAttribute("color") || "#0f172a") : "#0f172a", w: Math.max(0.1, this.parseTwip(ss.getAttribute("weight") || "30")), cap: ss.getAttribute("caps") || "round", join: ss.getAttribute("joints") || "round" };
         });
         this.compileShapeEl(ch, localFills, localStrokes, sMat, ops);
       } else if (tag === "DOMSymbolInstance" || tag === "DOMBitmapInstance") {
@@ -316,6 +336,7 @@ window.FRUXA_FLA_PARSER = {
           ref: ref.replace(/\\/g, "/"),
           m: iMat,
           alpha,
+          shadow: this.readShadow(ch),
           firstF: Math.max(0, +(ch.getAttribute("firstFrame") || 0)),
           loop: ch.getAttribute("loop") || "loop"
         });
@@ -341,7 +362,7 @@ window.FRUXA_FLA_PARSER = {
       const sc = ss.querySelector("SolidColor");
       strokes[ss.getAttribute("index")] = {
         color: sc ? (sc.getAttribute("color") || "#0f172a") : "#0f172a",
-        w: Math.max(1, +(ss.getAttribute("weight") || 1.5))
+        w: Math.max(0.1, this.parseTwip(ss.getAttribute("weight") || "30")), cap: ss.getAttribute("caps") || "round", join: ss.getAttribute("joints") || "round"
       };
     });
 
