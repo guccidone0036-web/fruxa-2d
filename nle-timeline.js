@@ -1094,9 +1094,9 @@ window.FRUXA_NLE = {
     const localX = e.clientX - rect.left;
     const mode = localX <= edge ? "left" : (localX >= rect.width - edge ? "right" : "move");
     const scrollBox = document.getElementById("nleTracks");
-    this._clipPointer = { index, mode, pointerId: e.pointerId, startX: e.clientX,
+    this._clipPointer = { index, mode, pointerId: e.pointerId, startX: e.clientX, lastX: e.clientX,
       originalStart: t.start || 0, originalDur: t.dur || 0,
-      startScroll: scrollBox ? scrollBox.scrollLeft : 0 };
+      startScroll: scrollBox ? scrollBox.scrollLeft : 0, autoScrollFrame: 0 };
     if (liveEl.setPointerCapture) liveEl.setPointerCapture(e.pointerId);
     liveEl.style.touchAction = "none";
   },
@@ -1106,16 +1106,46 @@ window.FRUXA_NLE = {
     e.preventDefault(); e.stopPropagation();
     const t = this.tracks[d.index];
     if (!t) return;
-    // Auto-scroll the Layers viewport while dragging toward either edge.
+    d.lastX = e.clientX;
+    // Keep scrolling while the pointer stays near a viewport edge, even if
+    // the finger/mouse pauses there; movement is recalculated every frame.
     const scrollBox = document.getElementById("nleTracks");
-    if (scrollBox) {
+    const applyDragPosition = () => {
+      if (this._clipPointer !== d || !scrollBox) return;
       const vr = scrollBox.getBoundingClientRect();
-      const edgeZone = 54;
-      if (e.clientX > vr.right - edgeZone) scrollBox.scrollLeft += Math.min(24, 6 + (e.clientX - (vr.right - edgeZone)) * 0.45);
-      else if (e.clientX < vr.left + edgeZone) scrollBox.scrollLeft = Math.max(0, scrollBox.scrollLeft - Math.min(24, 6 + ((vr.left + edgeZone) - e.clientX) * 0.45));
-    }
-    const scrollDelta = scrollBox ? scrollBox.scrollLeft - (d.startScroll || 0) : 0;
-    const delta = (e.clientX - d.startX + scrollDelta) / 70;
+      const edgeZone = Math.min(88, Math.max(58, vr.width * 0.14));
+      let speed = 0;
+      if (d.lastX > vr.right - edgeZone) speed = Math.min(34, 5 + (d.lastX - (vr.right - edgeZone)) * 0.7);
+      else if (d.lastX < vr.left + edgeZone) speed = -Math.min(34, 5 + ((vr.left + edgeZone) - d.lastX) * 0.7);
+      if (speed && (speed > 0 || scrollBox.scrollLeft > 0)) {
+        const before = scrollBox.scrollLeft;
+        scrollBox.scrollLeft = Math.max(0, before + speed);
+      }
+      const scrollDelta = scrollBox.scrollLeft - (d.startScroll || 0);
+      const delta = (d.lastX - d.startX + scrollDelta) / 70;
+      const minDur = 0.1;
+      if (d.mode === "move") t.start = Math.max(0, d.originalStart + delta);
+      else if (d.mode === "left") {
+        const end = d.originalStart + d.originalDur;
+        t.start = Math.max(0, Math.min(end - minDur, d.originalStart + delta));
+        t.dur = end - t.start;
+      } else t.dur = Math.max(minDur, d.originalDur + delta);
+      const neededEnd = t.start + t.dur + 2;
+      if (neededEnd > this.totalSec) {
+        this.totalSec = Math.ceil(neededEnd);
+        const inner = document.querySelector("#nleTracks .nle-timeline-inner");
+        if (inner) { inner.style.width = (this.totalSec * 70) + "px"; inner.style.minWidth = inner.style.width; }
+        const lbl = document.getElementById("timeLbl");
+        if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
+      }
+      const el = document.querySelector('.clip-bar[data-layer-index="' + d.index + '"]');
+      if (el) {
+        el.style.left = (t.start * 70) + "px";
+        el.style.width = Math.max(12, t.dur * 70) + "px";
+      }
+      d.autoScrollFrame = requestAnimationFrame(applyDragPosition);
+    };
+    if (!d.autoScrollFrame) d.autoScrollFrame = requestAnimationFrame(applyDragPosition);
     const minDur = 0.1;
     if (d.mode === "move") t.start = Math.max(0, d.originalStart + delta);
     else if (d.mode === "left") {
@@ -1138,6 +1168,7 @@ window.FRUXA_NLE = {
   clipPointerUp: function (e) {
     const d = this._clipPointer;
     if (!d || (e.pointerId !== undefined && e.pointerId !== d.pointerId)) return;
+    if (d.autoScrollFrame) cancelAnimationFrame(d.autoScrollFrame);
     this._clipPointer = null;
     this.syncTimelineEnd(); this.queueSave(); this.renderTracks(); this.requestDraw();
   },
