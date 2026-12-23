@@ -42,6 +42,7 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
 .home-project-info{flex:1;min-width:0}.home-project-info b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.home-project-info small{display:block;color:#9ca3af;margin-top:6px;font-size:11px}
 .home-open{border:0;border-radius:9px;padding:9px 13px;background:#303b50;color:#fff;font-weight:700}
 .home-empty{color:#9ca3af;text-align:center;padding:30px 10px;font-size:13px}
+.home-trash-project{display:flex;align-items:center;gap:8px;padding:7px;margin:5px 0;background:#22252b;border:1px solid #383b42;border-radius:9px}.home-trash-project .home-thumb{width:52px;height:34px;border-radius:5px;flex:0 0 52px}.home-trash-project .home-project-info b{font-size:11px}.home-trash-project .home-project-info small{font-size:9px;margin-top:3px}.home-trash-project .home-open{padding:6px 8px;font-size:10px}
 </style>
 </head>
 <body>
@@ -458,8 +459,8 @@ async function fruxaHomeTrashAction(id,action){
   const db=await FRUXA_NLE.openDB();
   const d=await new Promise(resolve=>{const r=db.transaction("drafts","readonly").objectStore("drafts").get(id);r.onsuccess=()=>resolve(r.result);});
   if(!d)return;
-  if(action==="restore"){delete d.deletedAt;}else{d.deletedAt=Date.now();}
-  await new Promise((resolve,reject)=>{const tx=db.transaction("drafts","readwrite");tx.objectStore("drafts").put(d);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  if(action==="restore"){delete d.deletedAt;}else if(action==="permanent"){if(!confirm("Is deleted project ko permanently delete karein? Ye wapas restore nahi hoga."))return;}else{d.deletedAt=Date.now();}
+  await new Promise((resolve,reject)=>{const tx=db.transaction("drafts","readwrite"),store=tx.objectStore("drafts");if(action==="permanent")store.delete(id);else store.put(d);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
   fruxaLoadHomeDrafts();
 }
 async function fruxaLoadHomeDrafts(){
@@ -478,7 +479,11 @@ async function fruxaLoadHomeDrafts(){
       (d.deletedAt?'<button class="home-open" onclick="fruxaHomeTrashAction(\''+id+'\',\'restore\')">Restore</button>':'<button class="home-open" onclick="fruxaOpenDraft(\''+id+'\')">Open</button><button class="home-open" style="background:#7f1d1d" onclick="fruxaAskDeleteProject(\''+id+'\')">Delete</button>')+'</div>';
     };
     box.innerHTML=active.length?active.map(render).join(""):'<div class="home-empty">Abhi koi project nahi hai. Create New Project dabakar shuru karein.</div>';
-    if(trash)trash.innerHTML=removed.length?removed.map(render).join(""):'<div class="home-empty">Koi deleted project nahi hai.</div>';
+    if(trash)trash.innerHTML=removed.length?removed.map(d=>{
+      const title=(d.name||("Project "+d.id)).replace(/[&<>"]/g,"");
+      const id=String(d.id).replace(/[^a-zA-Z0-9_-]/g,"");
+      return '<div class="home-trash-project"><img class="home-thumb" src="'+(d.thumb||"")+'"><div class="home-project-info"><b>'+title+'</b><small>Deleted · Restore within 1 day</small></div><button class="home-open" onclick="fruxaHomeTrashAction(\''+id+'\',\'restore\')">Restore</button><button class="home-open" style="background:#7f1d1d" onclick="fruxaHomeTrashAction(\''+id+'\',\'permanent\')">Permanently Delete</button></div>';
+    }).join(""):'<div class="home-empty">Koi deleted project nahi hai.</div>';
   }catch(e){box.innerHTML='<div class="home-empty">Projects load nahi ho paaye.</div>';}
 }
 
