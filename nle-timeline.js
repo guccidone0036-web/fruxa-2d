@@ -824,31 +824,51 @@ window.FRUXA_NLE = {
     if (b) b.textContent = this.playing ? "⏸" : "▶";
     if (this.playing) {
       if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
-        FRUXA_2D_AUDIO.au.currentTime = this.curSec;
-        FRUXA_2D_AUDIO.au.play().catch(() => {});
+        try {
+          FRUXA_2D_AUDIO.au.currentTime = this.curSec;
+          const playPromise = FRUXA_2D_AUDIO.au.play();
+          if (playPromise && playPromise.catch) playPromise.catch(() => {});
+        } catch (e) {}
       }
       this.lastTick = performance.now();
+      this._lastPlaybackPaint = 0;
       const loop = (now) => {
         if (!this.playing) return;
-        const dt = (now - this.lastTick) / 1000;
+        const dt = Math.min(0.1, Math.max(0, (now - this.lastTick) / 1000));
         this.lastTick = now;
         this.curSec += dt;
         if (this.curSec >= this.totalSec) this.curSec = 0;
-        const lbl = document.getElementById("timeLbl");
-        if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
-        const scrollBox = document.getElementById("nleTracks");
-        if (scrollBox) {
-          this._timelineProgramScroll = true;
-          scrollBox.scrollLeft = Math.max(0, this.curSec * 70);
-          requestAnimationFrame(() => { this._timelineProgramScroll = false; });
-        }
-        this.tracks.forEach(t => {
-          if (t.type === "vid" && t.item && t.item.vid && this.curSec >= t.start && this.curSec <= t.start + t.dur) {
-            t.item.vid.playbackRate = t.speed || 1;
-            if (t.item.vid.paused) t.item.vid.play().catch(() => {});
+
+        // Keep the animation/render workload bounded on mobile devices.
+        // Audio remains on the browser's native audio clock.
+        if (now - this._lastPlaybackPaint >= 33) {
+          this._lastPlaybackPaint = now;
+          const lbl = document.getElementById("timeLbl");
+          if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
+          const scrollBox = document.getElementById("nleTracks");
+          if (scrollBox) {
+            const targetScroll = Math.max(0, this.curSec * 70);
+            if (Math.abs(scrollBox.scrollLeft - targetScroll) > 1.5) {
+              this._timelineProgramScroll = true;
+              scrollBox.scrollLeft = targetScroll;
+              requestAnimationFrame(() => { this._timelineProgramScroll = false; });
+            }
           }
-        });
-        this.drawStage();
+          this.tracks.forEach(t => {
+            if (t.type === "vid" && t.item && t.item.vid) {
+              const v = t.item.vid;
+              const active = this.curSec >= t.start && this.curSec <= t.start + t.dur;
+              if (active) {
+                v.playbackRate = t.speed || 1;
+                if (v.paused) {
+                  const p = v.play();
+                  if (p && p.catch) p.catch(() => {});
+                }
+              } else if (!v.paused) v.pause();
+            }
+          });
+          this.drawStage();
+        }
         this.rafId = requestAnimationFrame(loop);
       };
       this.rafId = requestAnimationFrame(loop);
