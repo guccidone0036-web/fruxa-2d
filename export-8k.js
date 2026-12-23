@@ -175,7 +175,9 @@ window.FRUXA_2D_EXPORT = {
       }
       if(setup)setup.style.display="none";if(progress)progress.style.display="block";if(go)go.disabled=true;if(bar)bar.style.width="0%";if(pctLbl)pctLbl.textContent="0%";
       nle.totalSec=duration;nle.syncTimelineEnd();if(nle.playing)nle.togglePlay();nle.curSec=0;nle.seek(0,false);
-      if(audioTrack)await audioTrack.play();
+      // Start the timeline clock so video layers advance during frame-by-frame export.
+      nle.togglePlay();
+      if(audioTrack && audioTrack.paused) await audioTrack.play();
       const wallStart=performance.now(),audioStart=audioCtx?audioCtx.currentTime:0,totalFrames=Math.ceil(duration*fps);
       for(let frameIndex=0;frameIndex<totalFrames&&!this.cancelled;frameIndex++){
         if(encodeError||audioError)throw encodeError||audioError;
