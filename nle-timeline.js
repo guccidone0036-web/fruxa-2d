@@ -1444,7 +1444,7 @@ window.FRUXA_NLE = {
         const kp = Math.min(96, Math.max(2, ((kf / this.fps) / this.totalSec) * 100));
         return `<span style="position:absolute;left:${kp}%;top:-6px;color:#ef4444;font-size:12px;z-index:4;pointer-events:none">◆</span>`;
       }).join("");
-      html += `<div style="height:26px;position:relative;margin-bottom:5px">${kDots}
+      html += `<div style="height:26px;position:relative;margin-bottom:5px;margin-top:${(i === this.tracks.length - 1 && window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) ? 56 : 0}px">${kDots}
               <div class="clip-bar" data-layer-index="${i}" onpointerdown="FRUXA_NLE.clipPointerDown(event,${i})" onpointermove="FRUXA_NLE.clipPointerMove(event)" onpointerup="FRUXA_NLE.clipPointerUp(event)" onpointercancel="FRUXA_NLE.clipPointerUp(event)" style="position:absolute;left:${left}px;width:${width}px;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 12px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:grab;z-index:2;box-sizing:border-box;touch-action:none;user-select:none">
           ${layerPreview ? `<span aria-hidden="true" style="position:absolute;left:30px;right:30px;top:2px;bottom:2px;background-image:url('${layerPreview}');background-repeat:repeat-x;background-size:54px 100%;background-position:left center;opacity:.95;pointer-events:none;border-radius:4px"></span>` : ""}
           <span style="display:block;padding:0 22px 0 ${layerPreview ? "58px" : "22px"};overflow:hidden;text-overflow:ellipsis;position:relative;z-index:1;text-shadow:0 1px 2px #000">${t.label}</span>
