@@ -387,6 +387,7 @@ window.FRUXA_NLE = {
       this.tracks.unshift(bgItem);
       this.selectLayer(0);
     } else this.selectLayer(this.tracks.length - 1);
+    this.syncTimelineEnd();
     this.queueSave(); this.renderTracks(); this.requestDraw();
   },
   closeAllPanels: function () {
@@ -1069,7 +1070,7 @@ window.FRUXA_NLE = {
     const liveEl = document.querySelector('.clip-bar[data-layer-index="' + index + '"]');
     if (!liveEl) return;
     const rect = liveEl.getBoundingClientRect();
-    const edge = Math.min(18, Math.max(8, rect.width * 0.12));
+    const edge = Math.min(34, Math.max(18, rect.width * 0.16));
     const localX = e.clientX - rect.left;
     const mode = localX <= edge ? "left" : (localX >= rect.width - edge ? "right" : "move");
     this._clipPointer = { index, mode, pointerId: e.pointerId, startX: e.clientX,
@@ -1148,9 +1149,9 @@ window.FRUXA_NLE = {
       }).join("");
       html += `<div style="height:26px;position:relative;margin-bottom:5px">${kDots}
               <div class="clip-bar" data-layer-index="${i}" onpointerdown="FRUXA_NLE.clipPointerDown(event,${i})" onpointermove="FRUXA_NLE.clipPointerMove(event)" onpointerup="FRUXA_NLE.clipPointerUp(event)" onpointercancel="FRUXA_NLE.clipPointerUp(event)" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 12px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:grab;z-index:2;box-sizing:border-box;touch-action:none;user-select:none">
-          <span style="position:absolute;left:0;top:0;bottom:0;width:22px;background:rgba(255,255,255,.2);cursor:ew-resize"></span>
-          ${t.label}
-          <span style="position:absolute;right:0;top:0;bottom:0;width:22px;background:rgba(255,255,255,.2);cursor:ew-resize"></span>
+          <span style="position:absolute;left:0;top:0;bottom:0;width:30px;background:rgba(255,255,255,.24);border-right:2px solid rgba(255,255,255,.65);cursor:ew-resize;z-index:3;touch-action:none"></span>
+          <span style="display:block;padding:0 22px;overflow:hidden;text-overflow:ellipsis">${t.label}</span>
+          <span style="position:absolute;right:0;top:0;bottom:0;width:30px;background:rgba(255,255,255,.24);border-left:2px solid rgba(255,255,255,.65);cursor:ew-resize;z-index:3;touch-action:none"></span>
         </div>
       </div>`;
     }
