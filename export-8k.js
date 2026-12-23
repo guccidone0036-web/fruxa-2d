@@ -13,40 +13,52 @@ window.FRUXA_2D_EXPORT = {
   patchDurationHeader: async function (blob, durationSec) {
     try {
       const buf = await blob.arrayBuffer();
-      const u8 = new Uint8Array(buf);
       const dv = new DataView(buf);
+      const u8 = new Uint8Array(buf);
       let movieScale = 1000;
-      // First read movie timescale from mvhd.
-      for (let i = 4; i < u8.length - 24; i++) {
-        if (u8[i] === 0x6D && u8[i+1] === 0x76 && u8[i+2] === 0x68 && u8[i+3] === 0x64) {
-          const ver = u8[i+4];
-          const scaleAt = ver === 1 ? i + 24 : i + 16;
-          const scale = dv.getUint32(scaleAt);
-          if (scale) movieScale = scale;
-          break;
-        }
-      }
-      // Update movie, media, and track duration headers when present.
-      for (let i = 4; i < u8.length - 32; i++) {
-        const type = String.fromCharCode(u8[i],u8[i+1],u8[i+2],u8[i+3]);
-        if (type !== "mvhd" && type !== "mdhd" && type !== "tkhd") continue;
-        const ver = u8[i+4];
-        if (type === "tkhd") {
-          const at = ver === 1 ? i + 28 : i + 24;
-          const val = Math.round(durationSec * movieScale);
-          if (ver === 1 && dv.setBigUint64) dv.setBigUint64(at, BigInt(val));
-          else if (ver === 0) dv.setUint32(at, val);
-        } else {
-          const scaleAt = ver === 1 ? i + 24 : i + 16;
-          const durationAt = ver === 1 ? i + 28 : i + 20;
-          const scale = dv.getUint32(scaleAt);
-          if (scale) {
-            const val = Math.round(durationSec * scale);
-            if (ver === 1 && dv.setBigUint64) dv.setBigUint64(durationAt, BigInt(val));
-            else if (ver === 0) dv.setUint32(durationAt, val);
+      const readBox = (start, end, depth) => {
+        if (depth > 5) return;
+        let pos = start;
+        while (pos + 8 <= end) {
+          let size = dv.getUint32(pos);
+          const type = String.fromCharCode(u8[pos+4],u8[pos+5],u8[pos+6],u8[pos+7]);
+          let header = 8;
+          if (size === 1) {
+            if (pos + 16 > end) break;
+            const big = dv.getBigUint64(pos + 8);
+            if (big > BigInt(Number.MAX_SAFE_INTEGER)) break;
+            size = Number(big); header = 16;
+          } else if (size === 0) size = end - pos;
+          if (size < header || pos + size > end) break;
+          const typeAt = pos + 4;
+          const version = u8[typeAt + 4];
+          if (type === "mvhd" || type === "mdhd") {
+            const scaleAt = version === 1 ? typeAt + 24 : typeAt + 16;
+            const durationAt = version === 1 ? typeAt + 28 : typeAt + 20;
+            if (scaleAt + 4 <= pos + size) {
+              const scale = dv.getUint32(scaleAt);
+              if (type === "mvhd" && scale) movieScale = scale;
+              if (scale && durationAt + (version === 1 ? 8 : 4) <= pos + size) {
+                const value = Math.round(durationSec * scale);
+                if (version === 1 && dv.setBigUint64) dv.setBigUint64(durationAt, BigInt(value));
+                else if (version === 0) dv.setUint32(durationAt, value);
+              }
+            }
+          } else if (type === "tkhd") {
+            const durationAt = version === 1 ? typeAt + 28 : typeAt + 24;
+            if (durationAt + (version === 1 ? 8 : 4) <= pos + size) {
+              const value = Math.round(durationSec * movieScale);
+              if (version === 1 && dv.setBigUint64) dv.setBigUint64(durationAt, BigInt(value));
+              else if (version === 0) dv.setUint32(durationAt, value);
+            }
           }
+          if (type === "moov" || type === "trak" || type === "mdia") {
+            readBox(pos + header, pos + size, depth + 1);
+          }
+          pos += size;
         }
-      }
+      };
+      readBox(0, u8.length, 0);
       return new Blob([buf], { type: "video/mp4" });
     } catch (e) { return blob; }
   },
