@@ -62,6 +62,7 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
 <div id="deletedProjectsModal" class="ov" style="display:none;z-index:100002" onclick="if(event.target===this)this.style.display='none'"><div class="md">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="color:#f87171">🗑️ Deleted Projects</b><button class="btn btn-red" onclick="deletedProjectsModal.style.display='none'">✕</button></div>
   <div style="font-size:11px;color:#94a3b8;margin-bottom:8px">Projects 24 ghante tak yahan rahenge. Is dauran Restore kar sakte hain.</div>
+  <button class="btn btn-red" style="width:100%;justify-content:center;margin-bottom:8px" onclick="fruxaDeleteAllHomeTrash()">🗑️ All Delete</button>
   <div id="homeTrashList"><div class="home-empty">Deleted projects yahan dikhenge.</div></div>
 </div></div>
 <div id="confirmDeleteProjectModal" class="ov" style="display:none;z-index:100003" onclick="if(event.target===this)fruxaCancelDeleteProject()"><div class="md" style="max-width:360px;text-align:center">
@@ -455,6 +456,15 @@ function fruxaAskDeleteProject(id){fruxaPendingDeleteProjectId=id;document.getEl
 function fruxaCancelDeleteProject(){fruxaPendingDeleteProjectId=null;document.getElementById("confirmDeleteProjectModal").style.display="none";}
 async function fruxaConfirmDeleteProject(){const id=fruxaPendingDeleteProjectId;if(!id)return;fruxaCancelDeleteProject();await fruxaHomeTrashAction(id,"delete");}
 
+async function fruxaDeleteAllHomeTrash(){
+  if(!confirm("Kya aap sabhi deleted projects ko permanently delete karna chahte hain? Ye wapas restore nahi honge."))return;
+  const db=await FRUXA_NLE.openDB();
+  const all=await new Promise((resolve,reject)=>{const r=db.transaction("drafts","readonly").objectStore("drafts").getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);});
+  const now=Date.now(),removed=all.filter(d=>d.deletedAt&&now-d.deletedAt<86400000);
+  if(!removed.length){fruxaLoadHomeDrafts();return;}
+  await new Promise((resolve,reject)=>{const tx=db.transaction("drafts","readwrite"),store=tx.objectStore("drafts");removed.forEach(d=>store.delete(d.id));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  fruxaLoadHomeDrafts();
+}
 async function fruxaHomeTrashAction(id,action){
   const db=await FRUXA_NLE.openDB();
   const d=await new Promise(resolve=>{const r=db.transaction("drafts","readonly").objectStore("drafts").get(id);r.onsuccess=()=>resolve(r.result);});
