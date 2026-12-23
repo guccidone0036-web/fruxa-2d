@@ -147,15 +147,9 @@ window.FRUXA_FLA = {
   },
 
   computeAutoBox: function (mainTl) {
-    let sw = (mainTl && mainTl.stageW) ? mainTl.stageW : 1920;
-    let sh = (mainTl && mainTl.stageH) ? mainTl.stageH : 1080;
-    // Some XFL documents store stage dimensions in twips while shape coordinates
-    // are already converted to pixels by the parser. Normalize only oversized values.
-    if (sw > 10000) sw /= 20;
-    if (sh > 10000) sh /= 20;
-    sw = Math.max(1, sw); sh = Math.max(1, sh);
-    const fit = 650 / Math.max(sw, sh);
-    return { ox: -(sw / 2), oy: -(sh / 2), sc: fit };
+    const sw = (mainTl && mainTl.stageW) ? mainTl.stageW : 1920;
+    const sh = (mainTl && mainTl.stageH) ? mainTl.stageH : 1080;
+    return { ox: -(sw / 2), oy: -(sh / 2), sc: 650 / Math.max(sw, sh) };
   },
 
   setLoaderUi: function (pct, txt, showPreview) {
@@ -199,15 +193,8 @@ window.FRUXA_FLA = {
         c.save(); const k = (iw / 650) * box.sc; c.scale(k, k); c.translate(box.ox, box.oy);
         let drew = mainTl ? this.renderTimelineAt(mainTl, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0) : false;
         if (!drew && firstSymKey) { const fs = this.resolveSym(firstSymKey, rawXmlMap, symCache, symIndex); if (fs) drew = this.renderTimelineAt(fs, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0); }
-        if (!drew && rawImgs.length) { const im = rawImgs[Math.floor(localF / 3) % rawImgs.length]; if (im && im.complete && im.naturalWidth) { c.drawImage(im, -300, -300, 600, 600); drew = true; } }
+        if (!drew && rawImgs.length) { const im = rawImgs[Math.floor(localF / 3) % rawImgs.length]; if (im && im.complete && im.naturalWidth) c.drawImage(im, -300, -300, 600, 600); }
         c.restore();
-        // Keep the imported character visible on the Canva stage if this FLA's
-        // vector timeline contains unsupported/empty elements; use its own preview.
-        if (!drew && thumb && thumb.complete && thumb.naturalWidth > 0) {
-          c.save();
-          c.drawImage(thumb, -iw / 2, -ih / 2, iw, ih);
-          c.restore();
-        }
       }
     };
     const thumb = new Image(); thumb.src = data.thumbSrc || "";
