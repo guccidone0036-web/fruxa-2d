@@ -374,7 +374,7 @@ window.FRUXA_FLA_PARSER = {
       const layerEl = allDomLayers[li];
       if (layerEl.getAttribute("visible") === "false") continue;
       const lt = (layerEl.getAttribute("layerType") || "").toLowerCase();
-      if (lt === "guide" || lt === "motionguide" || lt === "folder" || lt === "mask") continue;
+      if (lt === "guide" || lt === "motionguide" || lt === "folder") continue;
 
       const frames = Array.from(layerEl.querySelectorAll(":scope > frames > DOMFrame"));
       const fList = new Array();
@@ -397,7 +397,7 @@ window.FRUXA_FLA_PARSER = {
         }
         fList.push({ s, d, tween, node: { ops, insts, nextInsts } });
       });
-      if (fList.length) layers.push({ frames: fList });
+      if (fList.length) layers.push({ frames: fList, layerIndex: li, layerType: lt, parentLayerIndex: layerEl.hasAttribute("parentLayerIndex") ? +layerEl.getAttribute("parentLayerIndex") : null });
     }
     return { layers, maxF, stageW, stageH };
   }
