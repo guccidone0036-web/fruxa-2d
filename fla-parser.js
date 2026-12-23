@@ -174,7 +174,7 @@ window.FRUXA_FLA_PARSER = {
       let f0 = ed.getAttribute("fillStyle0");
       let f1 = ed.getAttribute("fillStyle1");
       let st = ed.getAttribute("strokeStyle");
-      const tokens = raw.match(/#[0-9A-Fa-f.]+|[!|/[\\]()Ss]|[+-]?\\d*\\.?\\d+/g);
+      const tokens = raw.match(/[!|/[\\]()SsCc]|#[0-9A-Fa-f.]+|[+-]?\d*\.?\d+/g);
       if (!tokens || tokens.length < 3) return;
       let i = 0, cx = 0, cy = 0, segPts = new Array();
       const flushSeg = () => {
