@@ -292,7 +292,7 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
   </div>
   <div id="tab_aud" style="display:none">
     <div id="audioStat" style="font-size:10.5px;color:#34d399;margin-bottom:5px">MP3, WAV ya ZIP voice/music files add karein...</div>
-    <input id="dockMusicFile" type="file" accept=".mp3,.wav,.ogg,.m4a,.zip" multiple hidden onchange="FRUXA_2D_AUDIO.loadFiles(this)">
+    <input id="dockMusicFile" type="file" accept="audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav,.ogg,.m4a,.zip" multiple hidden onchange="FRUXA_2D_AUDIO.loadFiles(this)">
   </div>
 
   <div id="selCtxBar" style="display:none;grid-template-columns:1fr;gap:4px;align-items:center;margin-top:10px">
