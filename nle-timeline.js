@@ -1173,14 +1173,38 @@ window.FRUXA_NLE = {
       const width = Math.max(12, t.dur * pxPerSec);
       const bg = t.type === "cam" ? "linear-gradient(90deg,#d97706,#f59e0b)" : (t.type === "vid" ? "linear-gradient(90deg,#059669,#10b981)" : (t.type === "bg" ? "linear-gradient(90deg,#0f766e,#14b8a6)" : (t.type === "txt" ? "linear-gradient(90deg,#ca8a04,#eab308)" : "linear-gradient(90deg,#1d4ed8,#3b82f6)")));
       const bdr = i === this.selIdx ? "2.5px solid #fde047" : "1px solid rgba(255,255,255,.25)";
+      // Visual-only layer preview: image, video frame, or FLA character snapshot.
+      let layerPreview = "";
+      try {
+        const pc = document.createElement("canvas");
+        pc.width = 96; pc.height = 54;
+        const px = pc.getContext("2d");
+        px.clearRect(0, 0, 96, 54);
+        if (t.type === "img" || t.type === "bg") {
+          const im = t.item && (t.item.img || (t.item.animFrames && t.item.animFrames[0]));
+          if (im && im.complete && im.naturalWidth > 0) px.drawImage(im, 0, 0, 96, 54);
+        } else if (t.type === "vid") {
+          const vd = t.item && t.item.vid;
+          if (vd && vd.readyState >= 2 && vd.videoWidth) px.drawImage(vd, 0, 0, 96, 54);
+          else if (t.lastCvs) px.drawImage(t.lastCvs, 0, 0, 96, 54);
+        } else if (t.type === "char" && t.item && t.item.liveFla && typeof t.item.liveFla.drawAt === "function") {
+          px.save(); px.translate(48, 27); px.scale(0.083, 0.083);
+          t.item.liveFla.drawAt(px, 0, 650, 650);
+          px.restore();
+        } else if (t.type === "char" && t.item && t.item.img && t.item.img.complete) {
+          px.drawImage(t.item.img, 0, 0, 96, 54);
+        }
+        if (px.getImageData(0, 0, 96, 54).data.some((v, n) => n % 4 === 3 && v > 0)) layerPreview = pc.toDataURL("image/jpeg", 0.72);
+      } catch (e) {}
       const kDots = Object.keys(t.keyframes || {}).map(kf => {
         const kp = Math.min(96, Math.max(2, ((kf / this.fps) / this.totalSec) * 100));
         return `<span style="position:absolute;left:${kp}%;top:-6px;color:#ef4444;font-size:12px;z-index:4;pointer-events:none">◆</span>`;
       }).join("");
       html += `<div style="height:26px;position:relative;margin-bottom:5px">${kDots}
               <div class="clip-bar" data-layer-index="${i}" onpointerdown="FRUXA_NLE.clipPointerDown(event,${i})" onpointermove="FRUXA_NLE.clipPointerMove(event)" onpointerup="FRUXA_NLE.clipPointerUp(event)" onpointercancel="FRUXA_NLE.clipPointerUp(event)" style="position:absolute;left:${left}px;width:${width}px;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 12px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:grab;z-index:2;box-sizing:border-box;touch-action:none;user-select:none">
+          ${layerPreview ? `<img src="${layerPreview}" alt="" draggable="false" style="position:absolute;left:30px;top:2px;bottom:2px;width:54px;height:calc(100% - 4px);object-fit:cover;border-radius:4px;opacity:.95;pointer-events:none;border:1px solid rgba(255,255,255,.5)">` : ""}
           <span style="position:absolute;left:0;top:0;bottom:0;width:30px;background:rgba(255,255,255,.24);border-right:2px solid rgba(255,255,255,.65);cursor:ew-resize;z-index:3;touch-action:none"></span>
-          <span style="display:block;padding:0 22px;overflow:hidden;text-overflow:ellipsis">${t.label}</span>
+          <span style="display:block;padding:0 22px 0 ${layerPreview ? "58px" : "22px"};overflow:hidden;text-overflow:ellipsis;position:relative;z-index:1;text-shadow:0 1px 2px #000">${t.label}</span>
           <span style="position:absolute;right:0;top:0;bottom:0;width:30px;background:rgba(255,255,255,.24);border-left:2px solid rgba(255,255,255,.65);cursor:ew-resize;z-index:3;touch-action:none"></span>
         </div>
       </div>`;
