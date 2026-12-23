@@ -169,6 +169,22 @@ window.FRUXA_FLA_PARSER = {
   compileShapeEl: function (shapeEl, fills, strokes, parentMat, ops) {
     const fillSegs = {};
     const strokePaths = new Array();
+    // Reverse a segment without breaking its curve direction.
+    // Cubic control points must swap when the edge direction is reversed.
+    const reversed = seg => {
+      const out = seg.slice().reverse().map(p => ({ x: p.x, y: p.y }));
+      for (let i = 1; i < out.length; i++) {
+        const control = seg[seg.length - i];
+        if (control && control.c) {
+          out[i].c = true;
+          out[i].c1x = control.c2x; out[i].c1y = control.c2y;
+          out[i].c2x = control.c1x; out[i].c2y = control.c1y;
+        } else if (control && control.q) {
+          out[i].q = true; out[i].qx = control.qx; out[i].qy = control.qy;
+        }
+      }
+      return out;
+    };
     shapeEl.querySelectorAll("Edge").forEach(ed => {
       const raw = ed.getAttribute("edges") || "";
       let f0 = ed.getAttribute("fillStyle0");
@@ -183,7 +199,7 @@ window.FRUXA_FLA_PARSER = {
           (fillSegs[f1] = fillSegs[f1] || new Array()).push(segPts.slice());
         }
         if (f0 && fills[f0] && fills[f0] !== "rgba(0,0,0,0)") {
-          (fillSegs[f0] = fillSegs[f0] || new Array()).push(segPts.slice().reverse());
+          (fillSegs[f0] = fillSegs[f0] || new Array()).push(reversed(segPts));
         }
         if (st && strokes[st]) {
           const sp = new Path2D();
@@ -235,20 +251,6 @@ window.FRUXA_FLA_PARSER = {
     // fraction of a pixel. Keep the tolerance sub-pixel so nearby details do
     // not get merged into unrelated contours.
     const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= 0.75;
-    const reversed = seg => {
-      const out = seg.slice().reverse().map(p => ({ x: p.x, y: p.y }));
-      for (let i = 1; i < out.length; i++) {
-        const control = seg[seg.length - i];
-        if (control && control.c) {
-          out[i].c = true;
-          out[i].c1x = control.c2x; out[i].c1y = control.c2y;
-          out[i].c2x = control.c1x; out[i].c2y = control.c1y;
-        } else if (control && control.q) {
-          out[i].q = true; out[i].qx = control.qx; out[i].qy = control.qy;
-        }
-      }
-      return out;
-    };
     Object.keys(fillSegs).forEach(fId => {
       const fDef = fills[fId];
       if (!fDef || fDef === "rgba(0,0,0,0)") return;
