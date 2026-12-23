@@ -231,7 +231,7 @@ window.FRUXA_FLA_PARSER = {
       // "cubics" attribute. These are not a fallback for "edges": they are
       // the only geometry on a large number of Animate exports.
       if (cubicRaw) {
-        const ct = cubicRaw.match(/\\(;|\\);|[()!;qQ]|#[0-9A-Fa-f.]+|[+-]?\\d*\\.?\\d+/g) || [];
+        const ct = cubicRaw.match(/\(;|\);|[()!;qQ]|#[0-9A-Fa-f.]+|[+-]?\d*\.?\d+/g) || [];
         let ci = 0;
         const isCoord = v => v !== undefined && !["!", "(", ")", "(;", ");", ";", "q", "Q"].includes(v);
         const readCubicRun = () => {
