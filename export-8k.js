@@ -15,24 +15,36 @@ window.FRUXA_2D_EXPORT = {
       const buf = await blob.arrayBuffer();
       const u8 = new Uint8Array(buf);
       const dv = new DataView(buf);
-      for (let i = 0; i < u8.length - 32; i++) {
-        if (u8[i] === 0x6D && u8[i + 1] === 0x76 && u8[i + 2] === 0x68 && u8[i + 3] === 0x64) {
-          const ver = u8[i + 4];
-          if (ver === 0) {
-            const scale = dv.getUint32(i + 16);
-            if (scale > 0) dv.setUint32(i + 20, Math.round(durationSec * scale));
-          } else if (ver === 1) {
-            const scale = dv.getUint32(i + 24);
-            if (scale > 0) dv.setBigUint64(i + 28, BigInt(Math.round(durationSec * scale)));
-          }
+      let movieScale = 1000;
+      // First read movie timescale from mvhd.
+      for (let i = 4; i < u8.length - 24; i++) {
+        if (u8[i] === 0x6D && u8[i+1] === 0x76 && u8[i+2] === 0x68 && u8[i+3] === 0x64) {
+          const ver = u8[i+4];
+          const scaleAt = ver === 1 ? i + 24 : i + 16;
+          const scale = dv.getUint32(scaleAt);
+          if (scale) movieScale = scale;
           break;
         }
       }
-      const durMs = durationSec * 1000;
-      for (let i = 0; i < Math.min(u8.length - 12, 4096); i++) {
-        if (u8[i] === 0x44 && u8[i + 1] === 0x89 && u8[i + 2] === 0x88) {
-          dv.setFloat64(i + 3, durMs, false);
-          break;
+      // Update movie, media, and track duration headers when present.
+      for (let i = 4; i < u8.length - 32; i++) {
+        const type = String.fromCharCode(u8[i],u8[i+1],u8[i+2],u8[i+3]);
+        if (type !== "mvhd" && type !== "mdhd" && type !== "tkhd") continue;
+        const ver = u8[i+4];
+        if (type === "tkhd") {
+          const at = ver === 1 ? i + 28 : i + 24;
+          const val = Math.round(durationSec * movieScale);
+          if (ver === 1 && dv.setBigUint64) dv.setBigUint64(at, BigInt(val));
+          else if (ver === 0) dv.setUint32(at, val);
+        } else {
+          const scaleAt = ver === 1 ? i + 24 : i + 16;
+          const durationAt = ver === 1 ? i + 28 : i + 20;
+          const scale = dv.getUint32(scaleAt);
+          if (scale) {
+            const val = Math.round(durationSec * scale);
+            if (ver === 1 && dv.setBigUint64) dv.setBigUint64(durationAt, BigInt(val));
+            else if (ver === 0) dv.setUint32(durationAt, val);
+          }
         }
       }
       return new Blob([buf], { type: "video/mp4" });
@@ -82,7 +94,7 @@ window.FRUXA_2D_EXPORT = {
   },
   startRender: async function () {
     this.cancelled = false;
-    const w = this.resW, h = this.resH, fps = 30, bps = Math.round(Math.min(100, Math.max(10, this.mbps)) * 1000000);
+    const w = this.resW, h = this.resH, fps = 30, bps = 100000000;
     const activeDur = FRUXA_NLE.getActiveEnd();
     document.getElementById("expSetupBox").style.display = "none";
     document.getElementById("expProgBox").style.display = "block";
@@ -114,13 +126,17 @@ window.FRUXA_2D_EXPORT = {
       const rawBlob = new Blob(chunks, { type: mime });
       const finalBlob = await this.patchDurationHeader(rawBlob, activeDur);
       document.getElementById("expModal").style.display = "none";
+      const actualMbps = rec.videoBitsPerSecond ? (rec.videoBitsPerSecond / 1000000).toFixed(1) : "unknown";
+      const expectedMB = (Number(actualMbps) > 0 ? Number(actualMbps) : 100) * activeDur / 8;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(finalBlob);
-      a.download = `fruxa-2d-${h}p-${Math.min(100, this.mbps)}mbps.mp4`;
+      a.download = `fruxa-2d-${h}p-100mbps.mp4`;
       a.click();
+      const info = document.getElementById("expBitInfo");
+      if (info) info.innerHTML = `Export complete • ${this.fmtTime(activeDur)} • Encoder target 100 Mbps • Actual encoder: ${actualMbps} Mbps • Estimated size at actual rate: ${expectedMB.toFixed(1)} MB`;
     };
 
-    rec.start(250);
+    rec.start(1000);
     const bar = document.getElementById("expProgFill"), pctLbl = document.getElementById("expProgPct");
     const stepMs = 1000 / fps;
     const t0 = performance.now();
