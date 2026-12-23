@@ -80,7 +80,7 @@ window.FRUXA_NLE = {
       const signature = x => JSON.stringify({
         tracks: x.tracks.map(t => {
           const y = {};
-          ["id","type","label","start","dur","x","y","scale","rot","flipX","chroma","blend","animIn","animLoop","animOut","cropMask","cropW","cropH","cropL","cropR","cropT","cropB","speed","pingPong","fxBright","fxCont","fxSat","fxBlur","parentId","parentOffX","parentOffY","txtText","txtColor","txtBg","opacity","keyframes","camPathA","camPathZ"].forEach(k => { if (t[k] !== undefined) y[k] = t[k]; });
+          ["id","type","label","start","dur","x","y","scale","rot","flipX","chroma","blend","animIn","animLoop","animOut","cropMask","cropW","cropH","cropL","cropR","cropT","cropB","cropX1","cropX2","cropY1","cropY2","speed","pingPong","fxBright","fxCont","fxSat","fxBlur","parentId","parentOffX","parentOffY","txtText","txtColor","txtBg","opacity","keyframes","camPathA","camPathZ"].forEach(k => { if (t[k] !== undefined) y[k] = t[k]; });
           return y;
         }),
         selIdx: x.selIdx, curSec: x.curSec, totalSec: x.totalSec
@@ -182,6 +182,8 @@ window.FRUXA_NLE = {
           animIn: t.animIn || "none", animLoop: t.animLoop || "none", animOut: t.animOut || "none",
           cropMask: t.cropMask || "none", cropW: t.cropW || 1, cropH: t.cropH || 1,
           cropL: t.cropL ?? 1, cropR: t.cropR ?? 1, cropT: t.cropT ?? 1, cropB: t.cropB ?? 1,
+          cropX1: t.cropX1 ?? -(t.cropL ?? t.cropW ?? 1), cropX2: t.cropX2 ?? (t.cropR ?? t.cropW ?? 1),
+          cropY1: t.cropY1 ?? -(t.cropT ?? t.cropH ?? 1), cropY2: t.cropY2 ?? (t.cropB ?? t.cropH ?? 1),
           speed: t.speed || 1, pingPong: !!t.pingPong,
           fxBright: t.fxBright ?? 100, fxCont: t.fxCont ?? 100, fxSat: t.fxSat ?? 100, fxBlur: t.fxBlur ?? 0,
           parentId: t.parentId || "", parentOffX: t.parentOffX || 0, parentOffY: t.parentOffY || 0,
@@ -602,14 +604,13 @@ window.FRUXA_NLE = {
       const iw = sel.type === "bg" ? 1920 : (sel.type === "vid" ? 1280 : Math.min(1080, img && (img.naturalWidth || img.width) || 1080));
       const ih = sel.type === "bg" ? 1080 : (sel.type === "vid" ? 720 : (img && (img.naturalHeight || img.height) || iw));
       const baseX = iw * 0.5 * (sel.scale || 1), baseY = ih * 0.5 * (sel.scale || 1);
-      const cl = sel.cropL ?? sel.cropW ?? 1, cr = sel.cropR ?? sel.cropW ?? 1;
-      const ct = sel.cropT ?? sel.cropH ?? 1, cb = sel.cropB ?? sel.cropH ?? 1;
-      const left = sel.x - baseX * cl, right = sel.x + baseX * cr;
-      const top = sel.y - baseY * ct, bottom = sel.y + baseY * cb;
+      const x1 = sel.cropX1 ?? -(sel.cropL ?? sel.cropW ?? 1), x2 = sel.cropX2 ?? (sel.cropR ?? sel.cropW ?? 1);
+      const y1 = sel.cropY1 ?? -(sel.cropT ?? sel.cropH ?? 1), y2 = sel.cropY2 ?? (sel.cropB ?? sel.cropH ?? 1);
+      const left = sel.x + baseX * x1, right = sel.x + baseX * x2;
+      const top = sel.y + baseY * y1, bottom = sel.y + baseY * y2;
       if (cropOpen) {
         const midX = (left + right) / 2, midY = (top + bottom) / 2;
-        // Eight independent crop handles: each edge can be dragged by itself,
-        // while corner handles adjust both adjoining edges. No stage/image bounds.
+        // Four edges and four corners remain independently draggable, including after crossing the layer center.
         const handles = [
           ["cropTopLeft", left, top, right, bottom, "xy"],
           ["cropTop", midX, top, 0, bottom, "y"],
@@ -621,12 +622,16 @@ window.FRUXA_NLE = {
           ["cropLeft", left, midY, right, 0, "x"]
         ];
         const hitRadius = Math.max(70, 30 * 1920 / Math.max(1, r.width));
+        const cornerRadius = Math.min(42, hitRadius * 0.6);
         let picked = null, best = Infinity;
-        // Corner handles first, then make the ENTIRE length of each edge draggable.
-        for (const [kind, hx, hy, anchorX, anchorY, axes] of handles) {
-          const dist = Math.hypot(sx-hx, sy-hy);
-          if (dist < hitRadius && dist < best) {
-            best = dist; picked = { kind, anchorX, anchorY, axes };
+        // Use corner handles only while the crop box is large enough to keep
+        // the four corners distinct. Tiny crops use edge hit-testing instead.
+        if (Math.abs(right-left) > cornerRadius*2 && Math.abs(bottom-top) > cornerRadius*2) {
+          for (const [kind, hx, hy, anchorX, anchorY, axes] of handles) {
+            const dist = Math.hypot(sx-hx, sy-hy);
+            if (dist < cornerRadius && dist < best) {
+              best = dist; picked = { kind, anchorX, anchorY, axes };
+            }
           }
         }
         const edgeHits = [
@@ -691,22 +696,30 @@ window.FRUXA_NLE = {
       const sl = document.getElementById("sizeSl");
       if (sl) sl.value = Math.min(4, sel.scale);
     } else if (d.kind.startsWith("crop")) {
-      const bx = d.baseX, by = d.baseY, minExtent = 0.000001;
+      const bx = d.baseX, by = d.baseY, minExtent = 0.000000001;
       sel.cropMask = "manual";
-      // Update only the edge(s) controlled by this handle. Crossovers are allowed
-      // and automatically swap the active side; sub-pixel crop sizes are supported.
+      // Store signed coordinates relative to the layer center. This lets either
+      // crop edge pass completely across the center without hitting a hard stop.
       if (d.axes.includes("x")) {
-        const minX = Math.min(sx, d.anchorX), maxX = Math.max(sx, d.anchorX);
-        sel.cropL = Math.max(minExtent, (sel.x - minX) / bx);
-        sel.cropR = Math.max(minExtent, (maxX - sel.x) / bx);
+        const anchor = (d.anchorX - sel.x) / bx;
+        const pointer = (sx - sel.x) / bx;
+        sel.cropX1 = Math.min(pointer, anchor);
+        sel.cropX2 = Math.max(pointer, anchor);
       }
       if (d.axes.includes("y")) {
-        const minY = Math.min(sy, d.anchorY), maxY = Math.max(sy, d.anchorY);
-        sel.cropT = Math.max(minExtent, (sel.y - minY) / by);
-        sel.cropB = Math.max(minExtent, (maxY - sel.y) / by);
+        const anchor = (d.anchorY - sel.y) / by;
+        const pointer = (sy - sel.y) / by;
+        sel.cropY1 = Math.min(pointer, anchor);
+        sel.cropY2 = Math.max(pointer, anchor);
       }
-      sel.cropW = (sel.cropL + sel.cropR) / 2;
-      sel.cropH = (sel.cropT + sel.cropB) / 2;
+      // Keep legacy fields populated for old project compatibility; rendering
+      // now uses the signed crop coordinates above.
+      sel.cropL = Math.max(minExtent, -sel.cropX1);
+      sel.cropR = Math.max(minExtent, sel.cropX2);
+      sel.cropT = Math.max(minExtent, -sel.cropY1);
+      sel.cropB = Math.max(minExtent, sel.cropY2);
+      sel.cropW = Math.max(minExtent, (sel.cropX2-sel.cropX1)/2);
+      sel.cropH = Math.max(minExtent, (sel.cropY2-sel.cropY1)/2);
     } else if (d.kind === "camMove") {
       const obj = d.node === "Z" ? sel.camPathZ : sel.camPathA;
       obj.x = Math.round(d.ox + (sx - d.sx));
@@ -798,6 +811,7 @@ window.FRUXA_NLE = {
     t[prop] = (typeof val === "string" && isNaN(val)) ? val : +val;
     if (prop === "cropMask" && val === "none") {
       t.cropL = t.cropR = t.cropT = t.cropB = 1;
+      t.cropX1 = t.cropY1 = -1; t.cropX2 = t.cropY2 = 1;
       t.cropW = t.cropH = 1;
     }
     if (prop === "txtText") t.label = "💬 " + val.slice(0, 14);
@@ -1187,9 +1201,9 @@ window.FRUXA_NLE = {
         const iw = t.type === "bg" ? 1920 : (t.type === "vid" ? 1280 : Math.min(1080, img && (img.naturalWidth || img.width) || 1080));
         const ih = t.type === "bg" ? 1080 : (t.type === "vid" ? 720 : (img && (img.naturalHeight || img.height) || iw));
         const bx = iw * 0.5 * (p.scale || 1), by = ih * 0.5 * (p.scale || 1);
-        const l = t.cropL ?? t.cropW ?? 0.8, r = t.cropR ?? t.cropW ?? 0.8;
-        const top = t.cropT ?? t.cropH ?? 0.8, bottom = t.cropB ?? t.cropH ?? 0.8;
-        c.beginPath(); c.rect(p.x - bx*l, p.y - by*top, bx*(l+r), by*(top+bottom)); c.clip();
+        const x1 = t.cropX1 ?? -(t.cropL ?? t.cropW ?? 0.8), x2 = t.cropX2 ?? (t.cropR ?? t.cropW ?? 0.8);
+        const y1 = t.cropY1 ?? -(t.cropT ?? t.cropH ?? 0.8), y2 = t.cropY2 ?? (t.cropB ?? t.cropH ?? 0.8);
+        c.beginPath(); c.rect(p.x + bx*x1, p.y + by*y1, bx*(x2-x1), by*(y2-y1)); c.clip();
       }
       if (t.type === "txt") {
         c.translate(p.x, p.y); c.scale(p.scale || 1, p.scale || 1);
@@ -1235,9 +1249,9 @@ window.FRUXA_NLE = {
         const iw = t.type === "bg" ? 1920 : (t.type === "vid" ? 1280 : Math.min(1080, img && (img.naturalWidth || img.width) || 1080));
         const ih = t.type === "bg" ? 1080 : (t.type === "vid" ? 720 : (img && (img.naturalHeight || img.height) || iw));
         const bx = iw * 0.5 * (p.scale || 1), by = ih * 0.5 * (p.scale || 1);
-        const l = t.cropL ?? t.cropW ?? 1, r = t.cropR ?? t.cropW ?? 1;
-        const top = t.cropT ?? t.cropH ?? 1, bottom = t.cropB ?? t.cropH ?? 1;
-        const left = p.x-bx*l, right = p.x+bx*r, upper = p.y-by*top, lower = p.y+by*bottom;
+        const x1 = t.cropX1 ?? -(t.cropL ?? t.cropW ?? 1), x2 = t.cropX2 ?? (t.cropR ?? t.cropW ?? 1);
+        const y1 = t.cropY1 ?? -(t.cropT ?? t.cropH ?? 1), y2 = t.cropY2 ?? (t.cropB ?? t.cropH ?? 1);
+        const left = p.x+bx*x1, right = p.x+bx*x2, upper = p.y+by*y1, lower = p.y+by*y2;
         c.save();
         c.setLineDash([12, 8]); c.strokeStyle = "#fde047"; c.lineWidth = 4;
         c.strokeRect(left, upper, right-left, lower-upper); c.setLineDash([]);
