@@ -528,26 +528,21 @@ window.FRUXA_NLE = {
       const left = sel.x - baseX * cl, right = sel.x + baseX * cr;
       const top = sel.y - baseY * ct, bottom = sel.y + baseY * cb;
       if (cropOpen) {
-        const clampStage = (v, max) => Math.max(0, Math.min(max, v));
         const midX = (left + right) / 2, midY = (top + bottom) / 2;
+        // Four corner handles only. Their positions are not clamped to the stage,
+        // so a crop edge can be pulled beyond the canvas.
         const handles = [
-          ["cropTopLeft", clampStage(left, 1920), clampStage(top, 1080)],
-          ["cropTop", clampStage(midX, 1920), clampStage(top, 1080)],
-          ["cropTopRight", clampStage(right, 1920), clampStage(top, 1080)],
-          ["cropLeft", clampStage(left, 1920), clampStage(midY, 1080)],
-          ["cropRight", clampStage(right, 1920), clampStage(midY, 1080)],
-          ["cropBottomLeft", clampStage(left, 1920), clampStage(bottom, 1080)],
-          ["cropBottom", clampStage(midX, 1920), clampStage(bottom, 1080)],
-          ["cropBottomRight", clampStage(right, 1920), clampStage(bottom, 1080)]
+          ["cropTopLeft", left, top, right, bottom],
+          ["cropTopRight", right, top, left, bottom],
+          ["cropBottomLeft", left, bottom, right, top],
+          ["cropBottomRight", right, bottom, left, top]
         ];
-        for (const [kind, hx, hy] of handles) if (Math.hypot(sx-hx, sy-hy) < 115) {
-          this.dragInfo = { kind, sx, sy, baseX, baseY, cropL: sel.cropL ?? sel.cropW ?? 1, cropR: sel.cropR ?? sel.cropW ?? 1, cropT: sel.cropT ?? sel.cropH ?? 1, cropB: sel.cropB ?? sel.cropH ?? 1 };
-          // Keep crop dragging active even after the pointer leaves the stage canvas.
-          this._cropOutsideMove = ev => {
-            if (!cvs.contains(ev.target)) this.stageMove(ev);
-          };
-          window.addEventListener("mousemove", this._cropOutsideMove);
-          window.addEventListener("touchmove", this._cropOutsideMove, { passive: false });
+        for (const [kind, hx, hy, anchorX, anchorY] of handles) if (Math.hypot(sx-hx, sy-hy) < 135) {
+          this.dragInfo = { kind, sx, sy, baseX, baseY, anchorX, anchorY };
+          // Pointer capture keeps the drag alive outside the canvas on touch and mouse.
+          if (e.pointerId != null && cvs.setPointerCapture) {
+            try { cvs.setPointerCapture(e.pointerId); } catch (err) {}
+          }
           return;
         }
       }
@@ -595,15 +590,16 @@ window.FRUXA_NLE = {
     } else if (d.kind.startsWith("crop")) {
       const bx = d.baseX, by = d.baseY;
       sel.cropMask = "manual";
-      // Each edge has its own handle; corners adjust both adjoining edges.
-      // Free crop has no maximum, and dragging remains active outside the stage.
-      const cropDragSpeed = 2;
-      if (d.kind === "cropLeft" || d.kind === "cropTopLeft" || d.kind === "cropBottomLeft") sel.cropL = Math.max(0.001, +(d.cropL + ((d.sx - sx) * cropDragSpeed / bx)).toFixed(3));
-      if (d.kind === "cropRight" || d.kind === "cropTopRight" || d.kind === "cropBottomRight") sel.cropR = Math.max(0.001, +(d.cropR + ((sx - d.sx) * cropDragSpeed / bx)).toFixed(3));
-      if (d.kind === "cropTop" || d.kind === "cropTopLeft" || d.kind === "cropTopRight") sel.cropT = Math.max(0.001, +(d.cropT + ((d.sy - sy) * cropDragSpeed / by)).toFixed(3));
-      if (d.kind === "cropBottom" || d.kind === "cropBottomLeft" || d.kind === "cropBottomRight") sel.cropB = Math.max(0.001, +(d.cropB + ((sy - d.sy) * cropDragSpeed / by)).toFixed(3));
-      sel.cropW = ((sel.cropL ?? 1) + (sel.cropR ?? 1)) / 2;
-      sel.cropH = ((sel.cropT ?? 1) + (sel.cropB ?? 1)) / 2;
+      // The opposite corner stays anchored. If the dragged corner crosses it,
+      // the left/right and top/bottom extents swap automatically instead of stopping.
+      const minX = Math.min(sx, d.anchorX), maxX = Math.max(sx, d.anchorX);
+      const minY = Math.min(sy, d.anchorY), maxY = Math.max(sy, d.anchorY);
+      sel.cropL = Math.max(0.001, +((sel.x - minX) / bx).toFixed(3));
+      sel.cropR = Math.max(0.001, +((maxX - sel.x) / bx).toFixed(3));
+      sel.cropT = Math.max(0.001, +((sel.y - minY) / by).toFixed(3));
+      sel.cropB = Math.max(0.001, +((maxY - sel.y) / by).toFixed(3));
+      sel.cropW = (sel.cropL + sel.cropR) / 2;
+      sel.cropH = (sel.cropT + sel.cropB) / 2;
     } else if (d.kind === "camMove") {
       const obj = d.node === "Z" ? sel.camPathZ : sel.camPathA;
       obj.x = Math.round(d.ox + (sx - d.sx));
@@ -1139,17 +1135,11 @@ window.FRUXA_NLE = {
         c.setLineDash([12, 8]); c.strokeStyle = "#fde047"; c.lineWidth = 4;
         c.strokeRect(left, upper, right-left, lower-upper); c.setLineDash([]);
         c.fillStyle = "#fde047";
-        const clampStage = (v, max) => Math.max(0, Math.min(max, v));
-        const midX = (left + right) / 2, midY = (upper + lower) / 2;
         const handles = [
-          [clampStage(left,1920),clampStage(upper,1080),"↖"],
-          [clampStage(midX,1920),clampStage(upper,1080),"↕"],
-          [clampStage(right,1920),clampStage(upper,1080),"↗"],
-          [clampStage(left,1920),clampStage(midY,1080),"↔"],
-          [clampStage(right,1920),clampStage(midY,1080),"↔"],
-          [clampStage(left,1920),clampStage(lower,1080),"↙"],
-          [clampStage(midX,1920),clampStage(lower,1080),"↕"],
-          [clampStage(right,1920),clampStage(lower,1080),"↘"]
+          [left,upper,"↖"],
+          [right,upper,"↗"],
+          [left,lower,"↙"],
+          [right,lower,"↘"]
         ];
         handles.forEach(([hx,hy])=>{c.beginPath();c.arc(hx,hy,22,0,Math.PI*2);c.fill();});
         c.fillStyle = "#020617"; c.font = "bold 22px system-ui"; c.textAlign = "center"; c.textBaseline = "middle";
