@@ -1082,7 +1082,7 @@ window.FRUXA_NLE = {
         c.fillText(msg, 0, 0);
       } else if (t.type === "char" && t.item && t.item.liveFla) {
         c.translate(p.x, p.y); c.rotate((p.rot || 0) * Math.PI / 180); c.scale((p.scale || 1) * fx, p.scale || 1);
-        t.item.liveFla.drawAt(c, localF, 1920, 1080);
+        t.item.liveFla.drawAt(c, localF, 650, 650);
       } else if (t.type === "char" && t.item && t.item.rig) {
         c.translate(p.x, p.y); c.scale(fx, 1); c.translate(-p.x, -p.y);
         FRUXA_RIG.drawRig(c, t.item.rig, t.item.action, localF, p.x, p.y, p.scale, p.rot, p.opacity);
