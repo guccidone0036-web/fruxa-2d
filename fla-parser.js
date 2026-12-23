@@ -184,7 +184,8 @@ window.FRUXA_FLA_PARSER = {
           sp.moveTo(segPts[0].x, segPts[0].y);
           for (let k = 1; k < segPts.length; k++) {
             const pt = segPts[k];
-            if (pt.q) sp.quadraticCurveTo(pt.qx, pt.qy, pt.x, pt.y);
+            if (pt.c) sp.bezierCurveTo(pt.c1x, pt.c1y, pt.c2x, pt.c2y, pt.x, pt.y);
+            else if (pt.q) sp.quadraticCurveTo(pt.qx, pt.qy, pt.x, pt.y);
             else sp.lineTo(pt.x, pt.y);
           }
           strokePaths.push({ path: sp, stroke: strokes[st], m: parentMat });
@@ -199,7 +200,12 @@ window.FRUXA_FLA_PARSER = {
         } else if ((tk === "|" || tk === "/") && i + 2 < tokens.length) {
           cx = this.parseTwip(tokens[i + 1]); cy = this.parseTwip(tokens[i + 2]);
           segPts.push({ x: cx, y: cy }); i += 3;
-        } else if ((tk === "[" || tk === "(") && i + 4 < tokens.length) {
+        } else if (tk === "(" && i + 6 < tokens.length) {
+          const c1x = this.parseTwip(tokens[i + 1]), c1y = this.parseTwip(tokens[i + 2]);
+          const c2x = this.parseTwip(tokens[i + 3]), c2y = this.parseTwip(tokens[i + 4]);
+          cx = this.parseTwip(tokens[i + 5]); cy = this.parseTwip(tokens[i + 6]);
+          segPts.push({ x: cx, y: cy, c: true, c1x, c1y, c2x, c2y }); i += 7;
+        } else if (tk === "[" && i + 4 < tokens.length) {
           const qx = this.parseTwip(tokens[i + 1]), qy = this.parseTwip(tokens[i + 2]);
           cx = this.parseTwip(tokens[i + 3]); cy = this.parseTwip(tokens[i + 4]);
           segPts.push({ x: cx, y: cy, q: true, qx, qy }); i += 5;
@@ -225,10 +231,12 @@ window.FRUXA_FLA_PARSER = {
       const out = seg.slice().reverse().map(p => ({ x: p.x, y: p.y }));
       for (let i = 1; i < out.length; i++) {
         const control = seg[seg.length - i];
-        if (control && control.q) {
-          out[i].q = true;
-          out[i].qx = control.qx;
-          out[i].qy = control.qy;
+        if (control && control.c) {
+          out[i].c = true;
+          out[i].c1x = control.c2x; out[i].c1y = control.c2y;
+          out[i].c2x = control.c1x; out[i].c2y = control.c1y;
+        } else if (control && control.q) {
+          out[i].q = true; out[i].qx = control.qx; out[i].qy = control.qy;
         }
       }
       return out;
@@ -279,7 +287,8 @@ window.FRUXA_FLA_PARSER = {
         path.moveTo(chain[0].x, chain[0].y);
         for (let k = 1; k < chain.length; k++) {
           const pt = chain[k];
-          if (pt.q) path.quadraticCurveTo(pt.qx, pt.qy, pt.x, pt.y);
+          if (pt.c) path.bezierCurveTo(pt.c1x, pt.c1y, pt.c2x, pt.c2y, pt.x, pt.y);
+          else if (pt.q) path.quadraticCurveTo(pt.qx, pt.qy, pt.x, pt.y);
           else path.lineTo(pt.x, pt.y);
         }
         path.closePath();
