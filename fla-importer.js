@@ -155,7 +155,7 @@ window.FRUXA_FLA = {
     if (!files.length) return;
     cancelAnimationFrame(this.prevRaf);
     this.pendingChar = null;
-    this.setLoaderUi(15, "150x Fast Native Import starting...", false);
+    this.setLoaderUi(15, "200x Fast FLA starting...", false);
 
     for (const file of files) {
       try {
@@ -174,7 +174,7 @@ window.FRUXA_FLA = {
           const val = rawMap[path];
           if (/DOMDocument\.xml$/i.test(path)) {
             domXml = val;
-          } else if (/LIBRARY\/.*\.xml$/i.test(path)) {
+          } else if (/(?:LIBRARY|bin)\/.*\.xml$/i.test(path)) {
             const symName = path.replace(/^.*LIBRARY\//i, "").replace(/\.xml$/i, "");
             rawXmlMap[symName] = val;
             symIndex[symName] = symName;
@@ -219,7 +219,7 @@ window.FRUXA_FLA = {
 
         const persistData = {
           name: cleanName, domXml, rawXmlMap, symIndex, animLen, thumbSrc: thumbImg.src,
-          bitmaps: Object.fromEntries(Object.entries(rawMap).filter(([path,val]) => val instanceof Uint8Array && /\.(png|jpg|jpeg|webp|gif|svg)$/i.test(path)).map(([path,val]) => [path, Array.from(val)]))
+          bitmaps: Object.fromEntries(Object.entries(rawMap).filter(([path,val]) => val instanceof Uint8Array && /\.(png|jpg|jpeg|webp|bmp|tif|tiff|gif|svg)$/i.test(path)).map(([path,val]) => [path, Array.from(val)]))
         };
         const livePlayer = {
           isLiveFla: true, maxF: animLen, persistData,
