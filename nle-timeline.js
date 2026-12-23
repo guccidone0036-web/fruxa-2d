@@ -647,7 +647,18 @@ window.FRUXA_NLE = {
           }
         }
         if (picked) {
-          this.dragInfo = { kind:picked.kind, sx, sy, baseX, baseY, anchorX:picked.anchorX, anchorY:picked.anchorY, axes:picked.axes };
+          // Keep the original finger-to-edge offset so a touch inside the hit
+          // area does not snap the boundary to the finger and collapse the crop.
+          const edgeX = picked.kind.includes("Left") ? left :
+            (picked.kind.includes("Right") ? right : midX);
+          const edgeY = picked.kind.includes("Top") ? top :
+            (picked.kind.includes("Bottom") ? bottom : midY);
+          this.dragInfo = {
+            kind:picked.kind, sx, sy, baseX, baseY,
+            anchorX:picked.anchorX, anchorY:picked.anchorY, axes:picked.axes,
+            offsetX: picked.axes.includes("x") ? edgeX-sx : 0,
+            offsetY: picked.axes.includes("y") ? edgeY-sy : 0
+          };
           if (e.pointerId != null && cvs.setPointerCapture) {
             try { cvs.setPointerCapture(e.pointerId); } catch (err) {}
           }
@@ -702,13 +713,13 @@ window.FRUXA_NLE = {
       // crop edge pass completely across the center without hitting a hard stop.
       if (d.axes.includes("x")) {
         const anchor = (d.anchorX - sel.x) / bx;
-        const pointer = (sx - sel.x) / bx;
+        const pointer = (sx + (d.offsetX || 0) - sel.x) / bx;
         sel.cropX1 = Math.min(pointer, anchor);
         sel.cropX2 = Math.max(pointer, anchor);
       }
       if (d.axes.includes("y")) {
         const anchor = (d.anchorY - sel.y) / by;
-        const pointer = (sy - sel.y) / by;
+        const pointer = (sy + (d.offsetY || 0) - sel.y) / by;
         sel.cropY1 = Math.min(pointer, anchor);
         sel.cropY2 = Math.max(pointer, anchor);
       }
