@@ -1232,10 +1232,10 @@ window.FRUXA_NLE = {
       const ready = FRUXA_2D_AUDIO._visualPeaksSrc === src && Array.isArray(peaks) && peaks.length;
       const bars = ready
         ? peaks.map(v => {
-            const amp = v < 0.012 ? 1 : Math.max(2, Math.min(34, Math.round(Math.sqrt(v) * 34)));
-            return `<i style="display:block;flex:1;min-width:1px;height:${amp}px;background:${v < 0.012 ? "rgba(233,213,255,.22)" : "rgba(245,230,255,.96)"};border-radius:2px;box-shadow:0 0 2px rgba(255,255,255,.3)"></i>`;
+            const amp = v < 0.006 ? 2 : Math.max(3, Math.min(44, Math.round(Math.sqrt(v) * 48)));
+            return `<i style="display:block;flex:1;min-width:1px;max-width:3px;height:${amp}px;background:${v < 0.006 ? "rgba(220,252,247,.24)" : "rgba(204,251,241,.98)"};border-radius:2px;box-shadow:0 0 2px rgba(255,255,255,.28)"></i>`;
           }).join("")
-        : Array.from({length:140},()=>'<i style="display:block;flex:1;min-width:1px;height:2px;background:rgba(233,213,255,.25);border-radius:2px"></i>').join("");
+        : Array.from({length:Math.max(180,Math.min(1600,Math.ceil(audioWidth/2)))},(_,i)=>`<i style="display:block;flex:1;min-width:1px;max-width:3px;height:${i%9===0?5:2}px;background:rgba(204,251,241,.25);border-radius:2px"></i>`).join("");
       const track = (FRUXA_2D_AUDIO.tracks || []).find(t => t.url === src || t.url === au.src || t.url === au.currentSrc);
       const name = track && track.name ? track.name : "Voice / Music";
       // Audio layer must occupy its full real duration; timeline width is expanded
@@ -1253,12 +1253,19 @@ window.FRUXA_NLE = {
             .then(buf => {
               const ctx = new AudioCtx();
               return ctx.decodeAudioData(buf).then(decoded => {
-                const data = decoded.getChannelData(0), count = Math.max(140, Math.min(1200, Math.ceil(audioWidth / 3))), step = Math.max(1, Math.floor(data.length / count)), result = [];
+                const channels = Array.from({length:decoded.numberOfChannels},(_,ch)=>decoded.getChannelData(ch));
+                const count = Math.max(180, Math.min(2400, Math.ceil(audioWidth / 2)));
+                const step = Math.max(1, Math.floor(decoded.length / count)), result = [];
                 for (let i = 0; i < count; i++) {
-                  let peak = 0;
-                  const from = i * step, to = Math.min(data.length, (i + 1) * step);
-                  for (let j = from; j < to; j++) peak = Math.max(peak, Math.abs(data[j]));
-                  result.push(peak);
+                  let peak = 0, sum = 0, samples = 0;
+                  const from = i * step, to = Math.min(decoded.length, (i + 1) * step);
+                  for (const data of channels) for (let j = from; j < to; j++) {
+                    const value = Math.abs(data[j]);
+                    if (value > peak) peak = value;
+                    sum += value * value; samples++;
+                  }
+                  // Blend peak and RMS so short beats stay visible while quiet gaps remain small.
+                  result.push(Math.max(peak * 0.82, Math.sqrt(sum / Math.max(1, samples)) * 1.25));
                 }
                 FRUXA_2D_AUDIO._visualPeaks = result;
                 FRUXA_2D_AUDIO._visualPeaksSrc = src;
