@@ -102,68 +102,170 @@ window.FRUXA_2D_EXPORT = {
   cancelRender: function () {
     this.cancelled = true;
     try { if (this.rec && this.rec.state !== "inactive") this.rec.stop(); } catch (e) {}
+    try { if (window.FRUXA_NLE && FRUXA_NLE.playing) FRUXA_NLE.togglePlay(); } catch (e) {}
+    try { if (this.stream) this.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    this.rendering = false;
+    this.rec = null;
+    this.stream = null;
+    const go = document.getElementById("expGoBtn");
+    if (go) go.disabled = false;
     document.getElementById("expModal").style.display = "none";
   },
   startRender: async function () {
+    if (this.rendering) return;
     this.cancelled = false;
-    const w = this.resW, h = this.resH, fps = 30, bps = 100000000;
-    const activeDur = FRUXA_NLE.getActiveEnd();
-    document.getElementById("expSetupBox").style.display = "none";
-    document.getElementById("expProgBox").style.display = "block";
-
-    const off = document.createElement("canvas");
-    off.width = w; off.height = h;
-    const ctx = off.getContext("2d", { alpha: false });
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "medium";
-
-    const stream = off.captureStream(fps);
-    const h264Mimes = [
-      "video/mp4;codecs=avc1.640028",
-      "video/mp4;codecs=avc1",
-      "video/mp4"
-    ];
-    const mime = h264Mimes.find(m => MediaRecorder.isTypeSupported(m));
-    if (!mime) {
-      stream.getTracks().forEach(t => t.stop());
-      document.getElementById("expModal").style.display = "none";
-      alert("Is browser mein MP4 H.264 export support nahi hai. H.264 support wale browser/device par try karein.");
-      return;
-    }
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bps });
-    this.rec = rec;
-    const chunks = [];
-    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-    rec.onstop = async () => {
-      if (this.cancelled) return;
-      const rawBlob = new Blob(chunks, { type: mime });
-      const finalBlob = await this.patchDurationHeader(rawBlob, activeDur);
-      document.getElementById("expModal").style.display = "none";
-      const actualMbps = rec.videoBitsPerSecond ? (rec.videoBitsPerSecond / 1000000).toFixed(1) : "unknown";
-      const expectedMB = (Number(actualMbps) > 0 ? Number(actualMbps) : 100) * activeDur / 8;
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(finalBlob);
-      a.download = `fruxa-2d-${h}p-100mbps.mp4`;
-      a.click();
-      const info = document.getElementById("expBitInfo");
-      if (info) info.innerHTML = `Export complete • ${this.fmtTime(activeDur)} • Encoder target 100 Mbps • Actual encoder: ${actualMbps} Mbps • Estimated size at actual rate: ${expectedMB.toFixed(1)} MB`;
+    this.rendering = true;
+    const nle = window.FRUXA_NLE;
+    const modal = document.getElementById("expModal");
+    const setup = document.getElementById("expSetupBox");
+    const progress = document.getElementById("expProgBox");
+    const go = document.getElementById("expGoBtn");
+    const info = document.getElementById("expBitInfo");
+    const bar = document.getElementById("expProgFill");
+    const pctLbl = document.getElementById("expProgPct");
+    let stream = null;
+    let rec = null;
+    const stopTimeline = () => {
+      try { if (nle && nle.playing) nle.togglePlay(); } catch (e) {}
     };
+    const cleanup = () => {
+      stopTimeline();
+      if (stream) stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+      this.stream = null;
+      this.rec = null;
+      this.rendering = false;
+      if (go) go.disabled = false;
+    };
+    try {
+      if (!nle || typeof nle.drawStageTo !== "function") throw new Error("Timeline load nahi hui. Page refresh karke dobara try karein.");
+      if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error("Is browser mein video recording support nahi hai. Chrome ke latest version mein try karein.");
+      const w = this.resW, h = this.resH, fps = 30;
+      const slider = document.getElementById("expBitSl");
+      const mbps = slider ? Math.max(10, Math.min(100, Number(slider.value) || 30)) : 30;
+      const bps = Math.round(mbps * 1000000);
+      const activeDur = Math.max(0.5, nle.getActiveEnd());
+      nle.totalSec = activeDur;
+      nle.syncTimelineEnd();
+      if (setup) setup.style.display = "none";
+      if (progress) progress.style.display = "block";
+      if (go) go.disabled = true;
+      if (bar) bar.style.width = "0%";
+      if (pctLbl) pctLbl.textContent = "0%";
 
-    rec.start(1000);
-    const bar = document.getElementById("expProgFill"), pctLbl = document.getElementById("expProgPct");
-    const stepMs = 1000 / fps;
-    const t0 = performance.now();
+      const off = document.createElement("canvas");
+      off.width = w; off.height = h;
+      const ctx = off.getContext("2d", { alpha: false });
+      if (!ctx) throw new Error("Export canvas start nahi ho paya.");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      stream = off.captureStream(fps);
+      this.stream = stream;
 
-    while (true) {
-      if (this.cancelled) return;
-      const elapsedSec = (performance.now() - t0) / 1000;
-      const curT = Math.min(activeDur, elapsedSec);
-      FRUXA_NLE.drawStageTo(ctx, w, h, curT);
-      const pct = Math.min(100, Math.round((curT / activeDur) * 100));
-      if (bar) bar.style.width = pct + "%";
-      if (pctLbl) pctLbl.textContent = pct + "%";
-      if (elapsedSec >= activeDur) break;
-      await new Promise(r => setTimeout(r, Math.max(4, stepMs - 4)));
+      // Keep MP4 where supported; otherwise use a browser-supported WebM encoder.
+      const candidates = [
+        "video/mp4;codecs=avc1.640028",
+        "video/mp4;codecs=avc1",
+        "video/mp4",
+        "video/webm;codecs=vp9",
+        "video/webm;codecs=vp8",
+        "video/webm"
+      ];
+      const supported = candidates.filter(m => {
+        try { return !MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(m); } catch (e) { return false; }
+      });
+      if (!supported.length) supported.push("");
+      const au = window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au;
+      let audioIncluded = false;
+      if (au) {
+        try {
+          const capture = au.captureStream || au.mozCaptureStream;
+          if (capture) {
+            const audioStream = capture.call(au);
+            audioStream.getAudioTracks().forEach(track => {
+              if (!stream.getTracks().some(existing => existing.id === track.id)) stream.addTrack(track);
+              audioIncluded = true;
+            });
+          }
+        } catch (e) {}
+      }
+
+      let chosenMime = "";
+      let lastRecorderError = null;
+      for (const type of supported) {
+        try {
+          rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: bps } : { videoBitsPerSecond: bps });
+          chosenMime = type || rec.mimeType || "";
+          break;
+        } catch (e) { lastRecorderError = e; }
+      }
+      if (!rec) throw lastRecorderError || new Error("Video encoder start nahi ho paya.");
+      this.rec = rec;
+      const chunks = [];
+      let finishResolve;
+      const finished = new Promise(resolve => { finishResolve = resolve; });
+      rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onerror = e => {
+        this.cancelled = true;
+        finishResolve({ error: e.error || new Error("Recording mein error aa gaya.") });
+      };
+      rec.onstop = () => finishResolve({ stopped: true });
+
+      // Start the actual Fruxa timeline so FLA, rig, video clips and music advance together.
+      if (nle.playing) nle.togglePlay();
+      nle.curSec = 0;
+      nle.seek(0, false);
+      nle.togglePlay();
+      await new Promise(resolve => setTimeout(resolve, 120));
+      if (rec.state === "inactive") rec.start(1000);
+
+      const startedAt = performance.now();
+      let lastPaint = 0;
+      while (!this.cancelled) {
+        const now = performance.now();
+        const sec = Math.max(0, Math.min(activeDur, nle.curSec || 0));
+        if (now - lastPaint >= 1000 / fps) {
+          nle.drawStageTo(ctx, w, h, sec);
+          lastPaint = now;
+          const pct = Math.min(100, Math.round(sec / activeDur * 100));
+          if (bar) bar.style.width = pct + "%";
+          if (pctLbl) pctLbl.textContent = pct + "%";
+        }
+        if (sec >= activeDur - 0.025) break;
+        if ((now - startedAt) > (activeDur + 8) * 1000) throw new Error("Timeline playback ruk gayi. Dobara export try karein.");
+        await new Promise(resolve => setTimeout(resolve, 8));
+      }
+      stopTimeline();
+      if (rec.state !== "inactive") rec.stop();
+      const result = await finished;
+      if (result.error) throw result.error;
+      if (this.cancelled) { cleanup(); return; }
+
+      const actualType = rec.mimeType || chosenMime || "video/webm";
+      const isMp4 = actualType.toLowerCase().includes("mp4");
+      const rawBlob = new Blob(chunks, { type: actualType });
+      if (!rawBlob.size) throw new Error("Video file create nahi hui. Dobara export try karein.");
+      const finalBlob = isMp4 ? await this.patchDurationHeader(rawBlob, activeDur) : rawBlob;
+      const actualMbps = rec.videoBitsPerSecond ? (rec.videoBitsPerSecond / 1000000).toFixed(1) : "unknown";
+      const ext = isMp4 ? "mp4" : "webm";
+      const a = document.createElement("a");
+      const objectUrl = URL.createObjectURL(finalBlob);
+      a.href = objectUrl;
+      a.download = `fruxa-2d-${h}p.${ext}`;
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+      if (modal) modal.style.display = "none";
+      if (info) info.innerHTML = `Export complete • ${this.fmtTime(activeDur)} • ${ext.toUpperCase()} • ${actualMbps} Mbps • ${audioIncluded ? "Music included" : (au ? "Music capture not supported by this browser" : "No music track")}`;
+      cleanup();
+    } catch (err) {
+      cleanup();
+      if (modal) modal.style.display = "grid";
+      if (setup) setup.style.display = "block";
+      if (progress) progress.style.display = "none";
+      if (info) info.textContent = "Export error: " + (err && err.message ? err.message : "Unknown error");
+      alert("Video export nahi ho paya: " + (err && err.message ? err.message : "Unknown error"));
     }
-    if (!this.cancelled && rec.state !== "inactive") rec.stop();
   }
 };
