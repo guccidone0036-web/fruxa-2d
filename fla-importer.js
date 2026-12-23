@@ -147,8 +147,9 @@ window.FRUXA_FLA = {
   },
 
   computeAutoBox: function (mainTl) {
-    const sw = (mainTl && mainTl.stageW) ? mainTl.stageW : 1920;
-    const sh = (mainTl && mainTl.stageH) ? mainTl.stageH : 1080;
+    // DOMDocument width/height are stored in twips; parser geometry is pixels.
+    const sw = Math.max(1, ((mainTl && mainTl.stageW) ? mainTl.stageW : 38400) / 20);
+    const sh = Math.max(1, ((mainTl && mainTl.stageH) ? mainTl.stageH : 21600) / 20);
     return { ox: -(sw / 2), oy: -(sh / 2), sc: 650 / Math.max(sw, sh) };
   },
 
