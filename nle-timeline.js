@@ -77,10 +77,14 @@ window.FRUXA_NLE = {
     if (this._historyIndex >= 0) {
       const current = this._historyStack[this._historyIndex];
       // Avoid duplicate entries when multiple controls save the same state.
-      const signature = x => JSON.stringify({ tracks: x.tracks.map(t => {
-        const y = { ...t, item: t.item ? (t.item.name || t.item.srcData || t.item.img && t.item.img.src || "media") : null };
-        return y;
-      }), selIdx: x.selIdx, curSec: x.curSec, totalSec: x.totalSec });
+      const signature = x => JSON.stringify({
+        tracks: x.tracks.map(t => {
+          const y = {};
+          ["id","type","label","start","dur","x","y","scale","rot","flipX","chroma","blend","animIn","animLoop","animOut","cropMask","cropW","cropH","cropL","cropR","cropT","cropB","speed","pingPong","fxBright","fxCont","fxSat","fxBlur","parentId","parentOffX","parentOffY","txtText","txtColor","txtBg","opacity","keyframes","camPathA","camPathZ"].forEach(k => { if (t[k] !== undefined) y[k] = t[k]; });
+          return y;
+        }),
+        selIdx: x.selIdx, curSec: x.curSec, totalSec: x.totalSec
+      });
       if (signature(current) === signature(state)) return;
       this._historyStack = this._historyStack.slice(0, this._historyIndex + 1);
     } else this._historyStack = [];
