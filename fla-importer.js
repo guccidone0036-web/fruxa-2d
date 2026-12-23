@@ -155,7 +155,7 @@ window.FRUXA_FLA = {
     if (!files.length) return;
     cancelAnimationFrame(this.prevRaf);
     this.pendingChar = null;
-    this.setLoaderUi(15, "100x Native C++ slicer starting...", false);
+    this.setLoaderUi(15, "150x Fast Native Import starting...", false);
 
     for (const file of files) {
       try {
