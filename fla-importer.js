@@ -22,6 +22,85 @@ window.FRUXA_FLA = {
     return parsed;
   },
 
+  renderLayerFrame: function (layer, localF, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth) {
+    const curF = layer.frames.find(x => localF >= x.s && localF < x.s + x.d);
+    if (!curF) return false;
+    const node = curF.node;
+    const fIdx = localF;
+    const t = (curF.tween && curF.d > 1) ? ((fIdx - curF.s) / curF.d) : 0;
+    let drew = false;
+
+    for (let i = 0; i < node.ops.length; i++) {
+      const op = node.ops[i];
+      ctx.save();
+      if (op.m) ctx.transform(op.m[0], op.m[1], op.m[2], op.m[3], op.m[4], op.m[5]);
+      if (op.fill) {
+        if (typeof op.fill === "string") {
+          ctx.fillStyle = op.fill;
+        } else if (op.fill.type === "gradient" && op.fill.stops && op.fill.stops.length) {
+          const gm = op.fill.matrix || [1, 0, 0, 1, 0, 0];
+          ctx.save();
+          ctx.transform(gm[0], gm[1], gm[2], gm[3], gm[4], gm[5]);
+          const grad = op.fill.kind === "radial"
+            ? ctx.createRadialGradient(0, 0, 0, 0, 0, 819.2)
+            : ctx.createLinearGradient(-819.2, 0, 819.2, 0);
+          op.fill.stops.forEach(stop => {
+            try { grad.addColorStop(Math.max(0, Math.min(1, stop.offset)), stop.color); } catch (_) {}
+          });
+          ctx.restore();
+          ctx.fillStyle = grad;
+        }
+        ctx.fill(op.path, "nonzero");
+        drew = true;
+      }
+      if (op.stroke) {
+        ctx.strokeStyle = op.stroke.color;
+        ctx.lineWidth = op.stroke.w;
+        ctx.lineCap = op.stroke.cap || "round";
+        ctx.lineJoin = op.stroke.join || "round";
+        ctx.stroke(op.path);
+        drew = true;
+      }
+      ctx.restore();
+    }
+
+    for (let i = 0; i < node.insts.length; i++) {
+      const ins = node.insts[i];
+      let mat = ins.m;
+      if (t > 0 && node.nextInsts && node.nextInsts[i] && node.nextInsts[i].ref === ins.ref) {
+        mat = FRUXA_FLA_PARSER.lerpMat(ins.m, node.nextInsts[i].m, t);
+      }
+      ctx.save();
+      if (ins.alpha !== undefined && ins.alpha < 1) ctx.globalAlpha *= ins.alpha;
+      if (mat) ctx.transform(mat[0], mat[1], mat[2], mat[3], mat[4], mat[5]);
+      if (ins.shadow) {
+        ctx.shadowColor = ins.shadow.color;
+        ctx.shadowBlur = ins.shadow.blur;
+        ctx.shadowOffsetX = ins.shadow.x;
+        ctx.shadowOffsetY = ins.shadow.y;
+      }
+      if (ins.isBmp) {
+        const bitmapRef = String(ins.ref || "").replace(/^\/+/, "");
+        const bitmapBase = bitmapRef.split("/").pop();
+        const im = bitmapsMap[bitmapRef] || bitmapsMap[bitmapBase] ||
+          bitmapsMap[bitmapRef.toLowerCase()] || bitmapsMap[bitmapBase.toLowerCase()] ||
+          Object.keys(bitmapsMap).reduce((found, key) => found || (key.toLowerCase() === bitmapBase.toLowerCase() ? bitmapsMap[key] : null), null);
+        if (im && im.complete && im.naturalWidth > 0) {
+          ctx.drawImage(im, 0, 0);
+          drew = true;
+        }
+      } else {
+        const sym = this.resolveSym(ins.ref, rawXmlMap, symCache, symIndex);
+        if (sym) {
+          const childF = ins.loop === "single frame" ? ins.firstF : (ins.firstF + (localF - curF.s));
+          if (this.renderTimelineAt(sym, Math.max(0, childF), rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth + 1)) drew = true;
+        }
+      }
+      ctx.restore();
+    }
+    return drew;
+  },
+
   renderTimelineAt: function (tlObj, localF, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth) {
     if (!tlObj || depth > 14) return false;
     const fIdx = localF % Math.max(1, tlObj.maxF);
@@ -29,81 +108,40 @@ window.FRUXA_FLA = {
 
     for (let li = 0; li < tlObj.layers.length; li++) {
       const layer = tlObj.layers[li];
-      const curF = layer.frames.find(x => fIdx >= x.s && fIdx < x.s + x.d);
-      if (!curF) continue;
-      const node = curF.node;
-      const t = (curF.tween && curF.d > 1) ? ((fIdx - curF.s) / curF.d) : 0;
-
-      for (let i = 0; i < node.ops.length; i++) {
-        const op = node.ops[i];
-        ctx.save();
-        if (op.m) ctx.transform(op.m[0], op.m[1], op.m[2], op.m[3], op.m[4], op.m[5]);
-        if (op.fill) {
-          if (typeof op.fill === "string") {
-            ctx.fillStyle = op.fill;
-          } else if (op.fill.type === "gradient" && op.fill.stops && op.fill.stops.length) {
-            const gm = op.fill.matrix || [1, 0, 0, 1, 0, 0];
+      if (layer.layerType === "mask") continue;
+      if (layer.parentLayerIndex !== null && layer.parentLayerIndex !== undefined) {
+        const maskLayer = tlObj.layers.find(x => x.layerIndex === layer.parentLayerIndex && x.layerType === "mask");
+        if (maskLayer && ctx.canvas && ctx.canvas.width && ctx.canvas.height) {
+          const contentCanvas = document.createElement("canvas");
+          const maskCanvas = document.createElement("canvas");
+          contentCanvas.width = maskCanvas.width = ctx.canvas.width;
+          contentCanvas.height = maskCanvas.height = ctx.canvas.height;
+          const contentCtx = contentCanvas.getContext("2d");
+          const maskCtx = maskCanvas.getContext("2d");
+          const tr = ctx.getTransform ? ctx.getTransform() : null;
+          if (tr) {
+            contentCtx.setTransform(tr.a, tr.b, tr.c, tr.d, tr.e, tr.f);
+            maskCtx.setTransform(tr.a, tr.b, tr.c, tr.d, tr.e, tr.f);
+          }
+          const contentDrew = this.renderLayerFrame(layer, fIdx, rawXmlMap, symCache, symIndex, bitmapsMap, contentCtx, depth);
+          const maskDrew = this.renderLayerFrame(maskLayer, fIdx, rawXmlMap, symCache, symIndex, bitmapsMap, maskCtx, depth);
+          if (contentDrew && maskDrew) {
+            contentCtx.setTransform(1, 0, 0, 1, 0, 0);
+            contentCtx.globalCompositeOperation = "destination-in";
+            contentCtx.drawImage(maskCanvas, 0, 0);
             ctx.save();
-            ctx.transform(gm[0], gm[1], gm[2], gm[3], gm[4], gm[5]);
-            const grad = op.fill.kind === "radial"
-              ? ctx.createRadialGradient(0, 0, 0, 0, 0, 819.2)
-              : ctx.createLinearGradient(-819.2, 0, 819.2, 0);
-            op.fill.stops.forEach(stop => {
-              try { grad.addColorStop(Math.max(0, Math.min(1, stop.offset)), stop.color); } catch (_) {}
-            });
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.drawImage(contentCanvas, 0, 0);
             ctx.restore();
-            ctx.fillStyle = grad;
-          }
-          ctx.fill(op.path, "nonzero");
-          drew = true;
-        }
-        if (op.stroke) {
-          ctx.strokeStyle = op.stroke.color;
-          ctx.lineWidth = op.stroke.w;
-          ctx.lineCap = op.stroke.cap || "round";
-          ctx.lineJoin = op.stroke.join || "round";
-          ctx.stroke(op.path);
-          drew = true;
-        }
-        ctx.restore();
-      }
-
-      for (let i = 0; i < node.insts.length; i++) {
-        const ins = node.insts[i];
-        let mat = ins.m;
-        if (t > 0 && node.nextInsts && node.nextInsts[i] && node.nextInsts[i].ref === ins.ref) {
-          mat = FRUXA_FLA_PARSER.lerpMat(ins.m, node.nextInsts[i].m, t);
-        }
-        ctx.save();
-        if (ins.alpha !== undefined && ins.alpha < 1) ctx.globalAlpha *= ins.alpha;
-        if (mat) ctx.transform(mat[0], mat[1], mat[2], mat[3], mat[4], mat[5]);
-        if (ins.shadow) {
-          ctx.shadowColor = ins.shadow.color;
-          ctx.shadowBlur = ins.shadow.blur;
-          ctx.shadowOffsetX = ins.shadow.x;
-          ctx.shadowOffsetY = ins.shadow.y;
-        }
-        if (ins.isBmp) {
-          const bitmapRef = String(ins.ref || "").replace(/^\/+/, "");
-          const bitmapBase = bitmapRef.split("/").pop();
-          const im = bitmapsMap[bitmapRef] || bitmapsMap[bitmapBase] ||
-            bitmapsMap[bitmapRef.toLowerCase()] || bitmapsMap[bitmapBase.toLowerCase()] ||
-            Object.keys(bitmapsMap).reduce((found, key) => found || (key.toLowerCase() === bitmapBase.toLowerCase() ? bitmapsMap[key] : null), null);
-          if (im && im.complete && im.naturalWidth > 0) {
-            ctx.drawImage(im, 0, 0);
             drew = true;
+          } else if (contentDrew) {
+            drew = true;
+            this.renderLayerFrame(layer, fIdx, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth);
           }
-        } else {
-          const sym = this.resolveSym(ins.ref, rawXmlMap, symCache, symIndex);
-          if (sym) {
-            const childF = ins.loop === "single frame" ? ins.firstF : (ins.firstF + (localF - curF.s));
-            if (this.renderTimelineAt(sym, Math.max(0, childF), rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth + 1)) {
-              drew = true;
-            }
-          }
+          continue;
         }
-        ctx.restore();
       }
+      if (this.renderLayerFrame(layer, fIdx, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth)) drew = true;
     }
     return drew;
   },
