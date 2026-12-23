@@ -227,6 +227,11 @@ window.FRUXA_FLA_PARSER = {
         } else i++;
       }
 
+      // Finish edge geometry before parsing cubic geometry. XFL can provide
+      // both attributes on one Edge; keeping them in separate subpaths avoids
+      // accidentally connecting the final edge point to the first cubic point.
+      flushSeg();
+
       // XFL also stores many shapes as cubic Bezier paths in the separate
       // "cubics" attribute. These are not a fallback for "edges": they are
       // the only geometry on a large number of Animate exports.
