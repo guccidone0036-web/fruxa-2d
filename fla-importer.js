@@ -137,7 +137,7 @@ window.FRUXA_FLA = {
     const rawXmlMap = data.rawXmlMap || {}, symIndex = data.symIndex || {}, symCache = {}, bitmapsMap = {}, rawImgs = [];
     await Promise.all(Object.keys(data.bitmaps || {}).map(async path => {
       const im = new Image(), bytes = new Uint8Array(data.bitmaps[path]);
-      const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : (/\.gif$/i.test(path) ? "image/gif" : (/\.svg$/i.test(path) ? "image/svg+xml" : "image/jpeg")));
+      const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : (/\.gif$/i.test(path) ? "image/gif" : (/\.svg$/i.test(path) ? "image/svg+xml" : (/\.bmp$/i.test(path) ? "image/bmp" : (/\.tif{1,2}$/i.test(path) ? "image/tiff" : "image/jpeg")))));
       const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
       im.src = url;
       await new Promise(resolve => { if (im.complete && im.naturalWidth) resolve(); else { im.onload = resolve; im.onerror = resolve; } });
@@ -202,7 +202,7 @@ window.FRUXA_FLA = {
             symIndex[symName] = symName;
             symIndex[symName.toLowerCase()] = symName;
           } else if (val instanceof Uint8Array) {
-            const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : (/\.gif$/i.test(path) ? "image/gif" : (/\.svg$/i.test(path) ? "image/svg+xml" : "image/jpeg")));
+            const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : (/\.gif$/i.test(path) ? "image/gif" : (/\.svg$/i.test(path) ? "image/svg+xml" : (/\.bmp$/i.test(path) ? "image/bmp" : (/\.tif{1,2}$/i.test(path) ? "image/tiff" : "image/jpeg")))));
             const im = new Image();
             im.src = URL.createObjectURL(new Blob(new Array(val), { type: mime }));
             const shortName = path.split("/").pop();
