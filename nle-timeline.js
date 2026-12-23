@@ -620,9 +620,29 @@ window.FRUXA_NLE = {
           ["cropBottomLeft", left, bottom, right, top, "xy"],
           ["cropLeft", left, midY, right, 0, "x"]
         ];
-        const hitRadius = Math.max(38, 18 * 1920 / Math.max(1, r.width));
-        for (const [kind, hx, hy, anchorX, anchorY, axes] of handles) if (Math.hypot(sx-hx, sy-hy) < hitRadius) {
-          this.dragInfo = { kind, sx, sy, baseX, baseY, anchorX, anchorY, axes };
+        const hitRadius = Math.max(70, 30 * 1920 / Math.max(1, r.width));
+        let picked = null, best = Infinity;
+        // Corner handles first, then make the ENTIRE length of each edge draggable.
+        for (const [kind, hx, hy, anchorX, anchorY, axes] of handles) {
+          const dist = Math.hypot(sx-hx, sy-hy);
+          if (dist < hitRadius && dist < best) {
+            best = dist; picked = { kind, anchorX, anchorY, axes };
+          }
+        }
+        const edgeHits = [
+          { kind:"cropTop", dist:Math.abs(sy-top), along:sx, lo:left, hi:right, anchorX:0, anchorY:bottom, axes:"y" },
+          { kind:"cropBottom", dist:Math.abs(sy-bottom), along:sx, lo:left, hi:right, anchorX:0, anchorY:top, axes:"y" },
+          { kind:"cropLeft", dist:Math.abs(sx-left), along:sy, lo:top, hi:bottom, anchorX:right, anchorY:0, axes:"x" },
+          { kind:"cropRight", dist:Math.abs(sx-right), along:sy, lo:top, hi:bottom, anchorX:left, anchorY:0, axes:"x" }
+        ];
+        for (const edge of edgeHits) {
+          const dist = edge.dist;
+          if (edge.along >= edge.lo-hitRadius && edge.along <= edge.hi+hitRadius && dist < hitRadius && dist < best) {
+            best = dist; picked = { kind:edge.kind, anchorX:edge.anchorX, anchorY:edge.anchorY, axes:edge.axes };
+          }
+        }
+        if (picked) {
+          this.dragInfo = { kind:picked.kind, sx, sy, baseX, baseY, anchorX:picked.anchorX, anchorY:picked.anchorY, axes:picked.axes };
           if (e.pointerId != null && cvs.setPointerCapture) {
             try { cvs.setPointerCapture(e.pointerId); } catch (err) {}
           }
