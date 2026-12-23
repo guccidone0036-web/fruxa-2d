@@ -529,10 +529,15 @@ window.FRUXA_NLE = {
       const top = sel.y - baseY * ct, bottom = sel.y + baseY * cb;
       if (cropOpen) {
         const clampStage = (v, max) => Math.max(0, Math.min(max, v));
+        const midX = (left + right) / 2, midY = (top + bottom) / 2;
         const handles = [
           ["cropTopLeft", clampStage(left, 1920), clampStage(top, 1080)],
+          ["cropTop", clampStage(midX, 1920), clampStage(top, 1080)],
           ["cropTopRight", clampStage(right, 1920), clampStage(top, 1080)],
+          ["cropLeft", clampStage(left, 1920), clampStage(midY, 1080)],
+          ["cropRight", clampStage(right, 1920), clampStage(midY, 1080)],
           ["cropBottomLeft", clampStage(left, 1920), clampStage(bottom, 1080)],
+          ["cropBottom", clampStage(midX, 1920), clampStage(bottom, 1080)],
           ["cropBottomRight", clampStage(right, 1920), clampStage(bottom, 1080)]
         ];
         for (const [kind, hx, hy] of handles) if (Math.hypot(sx-hx, sy-hy) < 115) {
@@ -587,16 +592,16 @@ window.FRUXA_NLE = {
       sel.scale = Math.max(0.01, Math.min(1000, +(d.origScale + delta).toFixed(3)));
       const sl = document.getElementById("sizeSl");
       if (sl) sl.value = Math.min(4, sel.scale);
-    } else if (d.kind === "cropTopLeft" || d.kind === "cropTopRight" || d.kind === "cropBottomLeft" || d.kind === "cropBottomRight") {
+    } else if (d.kind.startsWith("crop")) {
       const bx = d.baseX, by = d.baseY;
       sel.cropMask = "manual";
-      // Corner handles independently control the two adjoining crop edges.
-      // Free crop: no upper limit; amplified drag gives a much wider usable range.
+      // Each edge has its own handle; corners adjust both adjoining edges.
+      // Free crop has no maximum, and dragging remains active outside the stage.
       const cropDragSpeed = 2;
-      if (d.kind === "cropTopLeft" || d.kind === "cropBottomLeft") sel.cropL = Math.max(0.001, +(d.cropL + ((d.sx - sx) * cropDragSpeed / bx)).toFixed(3));
-      if (d.kind === "cropTopRight" || d.kind === "cropBottomRight") sel.cropR = Math.max(0.001, +(d.cropR + ((sx - d.sx) * cropDragSpeed / bx)).toFixed(3));
-      if (d.kind === "cropTopLeft" || d.kind === "cropTopRight") sel.cropT = Math.max(0.001, +(d.cropT + ((d.sy - sy) * cropDragSpeed / by)).toFixed(3));
-      if (d.kind === "cropBottomLeft" || d.kind === "cropBottomRight") sel.cropB = Math.max(0.001, +(d.cropB + ((sy - d.sy) * cropDragSpeed / by)).toFixed(3));
+      if (d.kind === "cropLeft" || d.kind === "cropTopLeft" || d.kind === "cropBottomLeft") sel.cropL = Math.max(0.001, +(d.cropL + ((d.sx - sx) * cropDragSpeed / bx)).toFixed(3));
+      if (d.kind === "cropRight" || d.kind === "cropTopRight" || d.kind === "cropBottomRight") sel.cropR = Math.max(0.001, +(d.cropR + ((sx - d.sx) * cropDragSpeed / bx)).toFixed(3));
+      if (d.kind === "cropTop" || d.kind === "cropTopLeft" || d.kind === "cropTopRight") sel.cropT = Math.max(0.001, +(d.cropT + ((d.sy - sy) * cropDragSpeed / by)).toFixed(3));
+      if (d.kind === "cropBottom" || d.kind === "cropBottomLeft" || d.kind === "cropBottomRight") sel.cropB = Math.max(0.001, +(d.cropB + ((sy - d.sy) * cropDragSpeed / by)).toFixed(3));
       sel.cropW = ((sel.cropL ?? 1) + (sel.cropR ?? 1)) / 2;
       sel.cropH = ((sel.cropT ?? 1) + (sel.cropB ?? 1)) / 2;
     } else if (d.kind === "camMove") {
@@ -1135,10 +1140,15 @@ window.FRUXA_NLE = {
         c.strokeRect(left, upper, right-left, lower-upper); c.setLineDash([]);
         c.fillStyle = "#fde047";
         const clampStage = (v, max) => Math.max(0, Math.min(max, v));
+        const midX = (left + right) / 2, midY = (upper + lower) / 2;
         const handles = [
           [clampStage(left,1920),clampStage(upper,1080),"↖"],
+          [clampStage(midX,1920),clampStage(upper,1080),"↕"],
           [clampStage(right,1920),clampStage(upper,1080),"↗"],
+          [clampStage(left,1920),clampStage(midY,1080),"↔"],
+          [clampStage(right,1920),clampStage(midY,1080),"↔"],
           [clampStage(left,1920),clampStage(lower,1080),"↙"],
+          [clampStage(midX,1920),clampStage(lower,1080),"↕"],
           [clampStage(right,1920),clampStage(lower,1080),"↘"]
         ];
         handles.forEach(([hx,hy])=>{c.beginPath();c.arc(hx,hy,22,0,Math.PI*2);c.fill();});
