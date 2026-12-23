@@ -220,9 +220,18 @@ window.FRUXA_2D_EXPORT = {
 
       const startedAt = performance.now();
       let lastPaint = 0;
+      let previousSec = 0;
       while (!this.cancelled) {
         const now = performance.now();
         const sec = Math.max(0, Math.min(activeDur, nle.curSec || 0));
+        // Fruxa playback loops back to zero at the timeline end; detect that wrap
+        // so the export finishes instead of accidentally recording a second loop.
+        if (previousSec > activeDur * 0.7 && sec + 0.12 < previousSec) {
+          nle.drawStageTo(ctx, w, h, Math.max(0, activeDur - 1 / fps));
+          if (bar) bar.style.width = "100%";
+          if (pctLbl) pctLbl.textContent = "100%";
+          break;
+        }
         if (now - lastPaint >= 1000 / fps) {
           nle.drawStageTo(ctx, w, h, sec);
           lastPaint = now;
@@ -231,6 +240,7 @@ window.FRUXA_2D_EXPORT = {
           if (pctLbl) pctLbl.textContent = pct + "%";
         }
         if (sec >= activeDur - 0.025) break;
+        previousSec = sec;
         if ((now - startedAt) > (activeDur + 8) * 1000) throw new Error("Timeline playback ruk gayi. Dobara export try karein.");
         await new Promise(resolve => setTimeout(resolve, 8));
       }
