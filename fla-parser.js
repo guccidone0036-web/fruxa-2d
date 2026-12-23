@@ -25,7 +25,7 @@ window.FRUXA_FLA_PARSER = {
       ptr += 46 + nameLen + extraLen + commLen;
 
       if (name.endsWith("/") || /^bin\//i.test(name)) continue;
-      if (!/(DOMDocument\.xml$|LIBRARY\/.*\.xml$|\.(png|jpg|jpeg|webp)$)/i.test(name)) continue;
+      if (!/(DOMDocument\.xml$|LIBRARY\/.*\.xml$|\.(png|jpg|jpeg|webp|gif|svg)$)/i.test(name)) continue;
 
       const lNameLen = dv.getUint16(locOff + 26, true);
       const lExtraLen = dv.getUint16(locOff + 28, true);
@@ -33,11 +33,14 @@ window.FRUXA_FLA_PARSER = {
       const compSlice = u8.subarray(dataStart, dataStart + compSz);
 
       let rawBytes = compSlice;
-      if (method === 8 && window.DecompressionStream) {
+      if (method === 8) {
+        if (!window.DecompressionStream) throw new Error("Is browser mein FLA ZIP decompression supported nahi hai.");
         const ds = new DecompressionStream("deflate-raw");
         const w = ds.writable.getWriter();
-        w.write(compSlice); w.close();
+        await w.write(compSlice); await w.close();
         rawBytes = new Uint8Array(await new Response(ds.readable).arrayBuffer());
+      } else if (method !== 0) {
+        throw new Error("FLA mein unsupported ZIP compression method: " + method);
       }
       out[name] = /\.xml$/i.test(name) ? dec.decode(rawBytes) : rawBytes;
     }
@@ -278,12 +281,15 @@ window.FRUXA_FLA_PARSER = {
         const iMat = this.mulMat(curMat, this.readElMat(ch));
         insts.push({
           isBmp: tag === "DOMBitmapInstance",
-          ref,
+          ref: ref.replace(/\\/g, "/"),
           m: iMat,
           alpha,
-          firstF: +(ch.getAttribute("firstFrame") || 0),
+          firstF: Math.max(0, +(ch.getAttribute("firstFrame") || 0)),
           loop: ch.getAttribute("loop") || "loop"
         });
+      } else if (ch.children && ch.children.length) {
+        // Animate may wrap drawable elements in extra member/container nodes.
+        this.walkElements(ch, fills, strokes, curMat, ops, insts);
       }
     });
   },
