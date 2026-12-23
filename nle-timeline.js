@@ -1109,7 +1109,32 @@ window.FRUXA_NLE = {
     let html = `<div style="position:relative;min-height:110px;padding:4px 0">
       <div id="nlePlayhead" style="position:absolute;top:0;bottom:0;left:${pct}%;width:2.5px;background:#ef4444;z-index:5;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
     if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
-      html += `<div style="height:22px;background:linear-gradient(90deg,#7c3aed,#a855f7);border-radius:8px;margin-bottom:4px;padding:2px 8px;font-size:10px;font-weight:700;display:flex;align-items:center">🎵 Voice/Music Track</div>`;
+      const au = FRUXA_2D_AUDIO.au;
+      const src = au.src || "";
+      const peaks = FRUXA_2D_AUDIO._visualPeaks;
+      const ready = FRUXA_2D_AUDIO._visualPeaksSrc === src && Array.isArray(peaks) && peaks.length;
+      const bars = ready
+        ? peaks.map((v, n) => `<i style="display:block;flex:1;min-width:1px;height:${Math.max(2,Math.round(v*23))}px;background:rgba(233,213,255,.9);border-radius:2px"></i>`).join("")
+        : Array.from({length:100},()=>'<i style="display:block;flex:1;min-width:1px;height:3px;background:rgba(233,213,255,.35);border-radius:2px"></i>').join("");
+      const name = (FRUXA_2D_AUDIO.tracks[FRUXA_2D_AUDIO.tracks.findIndex(t => t.url === src)] || {}).name || "Voice / Music";
+      html += `<div style="height:34px;position:relative;background:linear-gradient(90deg,#581c87,#7e22ce);border:1px solid #c084fc;border-radius:8px;margin-bottom:4px;padding:3px 7px;overflow:hidden">
+        <div style="position:absolute;inset:0;display:flex;align-items:center;gap:1px;padding:4px 7px;opacity:.95;pointer-events:none">${bars}</div>
+        <span style="position:relative;z-index:1;font-size:9px;font-weight:800;color:#fff;text-shadow:0 1px 3px #3b0764;white-space:nowrap;overflow:hidden">${name.replace(/[&<>"]/g,"")}</span>
+      </div>`;
+      if (!ready && src && FRUXA_2D_AUDIO._visualPeaksSrc !== src && !FRUXA_2D_AUDIO._visualPeaksLoading) {
+        FRUXA_2D_AUDIO._visualPeaksLoading = true;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) fetch(src).then(res=>res.arrayBuffer()).then(buf=>{
+          const ctx = new AudioCtx();
+          return ctx.decodeAudioData(buf).then(decoded=>{
+            const data = decoded.getChannelData(0), count=100, step=Math.max(1,Math.floor(data.length/count)), result=[];
+            for(let i=0;i<count;i++){let peak=0;for(let j=i*step;j<Math.min(data.length,(i+1)*step);j++)peak=Math.max(peak,Math.abs(data[j]));result.push(peak);}
+            FRUXA_2D_AUDIO._visualPeaks=result;
+            FRUXA_2D_AUDIO._visualPeaksSrc=src;
+            return ctx.close();
+          });
+        }).catch(()=>{}).finally(()=>{FRUXA_2D_AUDIO._visualPeaksLoading=false;if(FRUXA_2D_AUDIO.au&&FRUXA_2D_AUDIO.au.src===src)this.renderTracks();});
+      }
     }
     for (let i = this.tracks.length - 1; i >= 0; i--) {
       const t = this.tracks[i];
