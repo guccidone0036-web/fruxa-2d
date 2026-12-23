@@ -260,12 +260,12 @@ window.FRUXA_2D_EXPORT = {
       this.stream = stream;
 
       // MP4/H.264 only. Never silently save a WebM file under an MP4 workflow.
+      const mrLevel = (w >= 3840 || h >= 2160) ? "033" : ((w >= 2560 || h >= 1440) ? "032" : "028");
       const candidates = [
-        // H.264 High Profile Level 5.1 supports 4K at 30 FPS and is
-        // preferred for broadly compatible MP4 playback.
-        'video/mp4;codecs="avc1.640033"',
-        'video/mp4;codecs="avc1.4d4033"',
-        'video/mp4;codecs="avc1.42e033"',
+        // Match the H.264 level to the selected output size.
+        `video/mp4;codecs="avc1.640${mrLevel}"`,
+        `video/mp4;codecs="avc1.4d40${mrLevel}"`,
+        `video/mp4;codecs="avc1.42e0${mrLevel}"`,
         "video/mp4;codecs=avc1",
         "video/mp4",
       ];
