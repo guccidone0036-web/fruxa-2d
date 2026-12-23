@@ -1218,7 +1218,10 @@ window.FRUXA_NLE = {
     if (!box) return;
     const pxPerSec = 70;
     const offsetX = Math.round(box.clientWidth / 2);
-    const timelineWidth = Math.max(300, Math.max(0, box.clientWidth - 16), this.totalSec * pxPerSec) + offsetX;
+    // Keep half a viewport of empty runway at both timeline ends.
+    // This lets the fixed center playhead travel from the first frame to the
+    // actual end while the user swipes the timeline left or right.
+    const timelineWidth = Math.max(300, Math.max(0, box.clientWidth - 16), this.totalSec * pxPerSec) + offsetX * 2;
     const oldScroll = box.scrollLeft;
     let html = `<div class="nle-timeline-inner" style="position:relative;width:${timelineWidth}px;min-width:${timelineWidth}px;min-height:110px;padding:4px 0;box-sizing:border-box">
       <div id="nlePlayhead" style="position:sticky;left:50%;top:0;display:block;width:2.5px;height:110px;margin-left:-1px;margin-bottom:-110px;background:#ef4444;z-index:20;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
