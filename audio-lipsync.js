@@ -32,6 +32,7 @@ window.FRUXA_2D_AUDIO = {
     if (!tr) return;
     if (this.au) { try { this.au.pause(); } catch (e) {} }
     this.au = new Audio(tr.url);
+    this._timelineCuts = [];
     this.au.volume = this.vol;
     this.au.playbackRate = this.pitch;
     this.au.preservesPitch = false;
@@ -87,6 +88,7 @@ window.FRUXA_2D_AUDIO = {
   },
   clearAll: function () {
     this.tracks = [];
+    this._timelineCuts = [];
     this.selSet.clear();
     if (this.au) { try { this.au.pause(); } catch (e) {} this.au = null; }
     this.renderList();
