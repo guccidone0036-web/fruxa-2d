@@ -1061,6 +1061,25 @@ window.FRUXA_NLE = {
     if (cvs.width !== 1280) { cvs.width = 1280; cvs.height = 720; }
     this.drawStageTo(cvs.getContext("2d", { alpha: false }), 1280, 720, this.curSec);
   },
+  timelinePanDown: function (e) {
+    if (e.target.closest && e.target.closest(".clip-bar")) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    this._timelinePan = { pointerId: e.pointerId, startX: e.clientX, startScroll: e.currentTarget.scrollLeft, moved: false };
+    if (e.currentTarget.setPointerCapture && e.pointerId !== undefined) e.currentTarget.setPointerCapture(e.pointerId);
+  },
+  timelinePanMove: function (e) {
+    const p = this._timelinePan;
+    if (!p || (e.pointerId !== undefined && e.pointerId !== p.pointerId)) return;
+    const dx = e.clientX - p.startX;
+    if (Math.abs(dx) > 4) p.moved = true;
+    if (p.moved) {
+      e.preventDefault();
+      e.currentTarget.scrollLeft = p.startScroll - dx;
+    }
+  },
+  timelinePanUp: function (e) {
+    if (this._timelinePan && (e.pointerId === undefined || e.pointerId === this._timelinePan.pointerId)) this._timelinePan = null;
+  },
   clipPointerDown: function (e, index) {
     const t = this.tracks[index];
     if (!t || t.type === "cam" || t.type === "bg") return;
@@ -1085,7 +1104,7 @@ window.FRUXA_NLE = {
     e.preventDefault(); e.stopPropagation();
     const t = this.tracks[d.index];
     if (!t) return;
-    const delta = ((e.clientX - d.startX) / Math.max(1, d.trackWidth)) * this.totalSec;
+    const delta = (e.clientX - d.startX) / 70;
     const minDur = 0.1;
     if (d.mode === "move") t.start = Math.max(0, d.originalStart + delta);
     else if (d.mode === "left") {
