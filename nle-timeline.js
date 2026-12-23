@@ -1227,7 +1227,7 @@ window.FRUXA_NLE = {
           [right,(upper+lower)/2,"↔"], [right,lower,"↘"], [(left+right)/2,lower,"↕"],
           [left,lower,"↙"], [left,(upper+lower)/2,"↔"]
         ];
-        const radius = Math.max(7, Math.min(22, 1920 / Math.max(1, cvs.width) * 7));
+        const radius = 22;
         handles.forEach(([hx,hy])=>{c.beginPath();c.arc(hx,hy,radius,0,Math.PI*2);c.fill();});
         c.fillStyle = "#020617"; c.font = "bold 18px system-ui"; c.textAlign = "center"; c.textBaseline = "middle";
         handles.forEach(([hx,hy,symbol])=>c.fillText(symbol,hx,hy));
