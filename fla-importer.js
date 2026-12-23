@@ -60,6 +60,8 @@ window.FRUXA_FLA = {
         if (op.stroke) {
           ctx.strokeStyle = op.stroke.color;
           ctx.lineWidth = op.stroke.w;
+          ctx.lineCap = op.stroke.cap || "round";
+          ctx.lineJoin = op.stroke.join || "round";
           ctx.stroke(op.path);
           drew = true;
         }
@@ -75,6 +77,12 @@ window.FRUXA_FLA = {
         ctx.save();
         if (ins.alpha !== undefined && ins.alpha < 1) ctx.globalAlpha *= ins.alpha;
         if (mat) ctx.transform(mat[0], mat[1], mat[2], mat[3], mat[4], mat[5]);
+        if (ins.shadow) {
+          ctx.shadowColor = ins.shadow.color;
+          ctx.shadowBlur = ins.shadow.blur;
+          ctx.shadowOffsetX = ins.shadow.x;
+          ctx.shadowOffsetY = ins.shadow.y;
+        }
         if (ins.isBmp) {
           const bitmapRef = String(ins.ref || "").replace(/^\/+/, "");
           const bitmapBase = bitmapRef.split("/").pop();
