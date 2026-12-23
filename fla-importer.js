@@ -147,9 +147,10 @@ window.FRUXA_FLA = {
   },
 
   computeAutoBox: function (mainTl) {
-    // DOMDocument width/height are stored in twips; parser geometry is pixels.
-    const sw = Math.max(1, ((mainTl && mainTl.stageW) ? mainTl.stageW : 38400) / 20);
-    const sh = Math.max(1, ((mainTl && mainTl.stageH) ? mainTl.stageH : 21600) / 20);
+    // XFL DOMDocument width/height are already pixels; only shape edge
+    // coordinates are twips and are converted by parseTwip().
+    const sw = Math.max(1, (mainTl && mainTl.stageW) ? mainTl.stageW : 1920);
+    const sh = Math.max(1, (mainTl && mainTl.stageH) ? mainTl.stageH : 1080);
     return { ox: -(sw / 2), oy: -(sh / 2), sc: 650 / Math.max(sw, sh) };
   },
 
