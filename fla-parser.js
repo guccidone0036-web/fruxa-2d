@@ -230,9 +230,11 @@ window.FRUXA_FLA_PARSER = {
 
     // Animate/FLA edge coordinates can differ slightly after twip conversion.
     // Join nearby endpoints so tiny export-rounding gaps do not leave holes in filled body shapes.
-    // Join only genuinely matching endpoints. A 10px tolerance merged
-    // nearby tiny details (eyes, fingers, ornaments) into unrelated paths.
-    const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= 0.35;
+    // Join endpoints within sub-pixel export-rounding error. Animate stores edge
+    // coordinates in twips; after conversion, separate edges can differ by a
+    // fraction of a pixel. Keep the tolerance sub-pixel so nearby details do
+    // not get merged into unrelated contours.
+    const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= 0.75;
     const reversed = seg => {
       const out = seg.slice().reverse().map(p => ({ x: p.x, y: p.y }));
       for (let i = 1; i < out.length; i++) {
