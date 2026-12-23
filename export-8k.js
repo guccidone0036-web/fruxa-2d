@@ -189,8 +189,12 @@ window.FRUXA_2D_EXPORT = {
       if(info)info.innerHTML="Export complete • "+this.fmtTime(duration)+" • H.264 MP4 • "+actualMbps+" Mbps file average • "+(blob.size/1048576).toFixed(1)+" MB • "+(audioIncluded?"AAC music included":"No music track");
       cleanup();
     }catch(err){
-      cleanup();if(modal)modal.style.display="grid";if(setup)setup.style.display="block";if(progress)progress.style.display="none";
-      if(info)info.textContent="WebCodecs export error: "+(err?.message||"Unknown error");throw err;
+      cleanup();
+      if(this.cancelled)return;
+      if(info)info.textContent="Hardware encoder compatibility issue — normal MP4/WebM export par switch kar rahe hain…";
+      this.forceMediaRecorderOnce=true;
+      await this.startRender();
+      return;
     }
   },
   startRender: async function () {
@@ -220,7 +224,8 @@ window.FRUXA_2D_EXPORT = {
     };
     try {
       if (!nle || typeof nle.drawStageTo !== "function") throw new Error("Timeline load nahi hui. Page refresh karke dobara try karein.");
-      if (window.VideoEncoder && window.VideoFrame && window.Mp4Muxer) { await this.startWebCodecs(); return; }
+      if (window.VideoEncoder && window.VideoFrame && window.Mp4Muxer && !this.forceMediaRecorderOnce) { await this.startWebCodecs(); return; }
+      this.forceMediaRecorderOnce = false;
       if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error("Is browser mein video recording support nahi hai. Chrome ke latest version mein try karein.");
       const w = this.resW, h = this.resH, fps = 30;
       const slider = document.getElementById("expBitSl");
