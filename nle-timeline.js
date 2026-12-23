@@ -1128,11 +1128,26 @@ window.FRUXA_NLE = {
     const localX = e.clientX - rect.left;
     const mode = localX <= edge ? "left" : (localX >= rect.width - edge ? "right" : "move");
     const scrollBox = document.getElementById("nleTracks");
-    this._clipPointer = { index, mode, pointerId: e.pointerId, startX: e.clientX, lastX: e.clientX,
+    const touchLongMove = e.pointerType === "touch" && mode === "move";
+    const drag = this._clipPointer = { index, mode: touchLongMove ? "pending" : mode, pointerId: e.pointerId, startX: e.clientX, lastX: e.clientX,
       originalStart: t.start || 0, originalDur: t.dur || 0,
-      startScroll: scrollBox ? scrollBox.scrollLeft : 0, autoScrollFrame: 0 };
+      startScroll: scrollBox ? scrollBox.scrollLeft : 0, autoScrollFrame: 0, pendingLongPress: touchLongMove };
     if (liveEl.setPointerCapture) liveEl.setPointerCapture(e.pointerId);
     liveEl.style.touchAction = "none";
+    if (touchLongMove) {
+      drag.longPressTimer = setTimeout(() => {
+        if (this._clipPointer !== drag || !drag.pendingLongPress) return;
+        drag.pendingLongPress = false;
+        drag.mode = "move";
+        drag.longPressed = true;
+        drag.startX = drag.lastX;
+        drag.originalStart = t.start || 0;
+        drag.originalDur = t.dur || 0;
+        drag.startScroll = scrollBox ? scrollBox.scrollLeft : 0;
+        liveEl.style.cursor = "grabbing";
+        liveEl.style.filter = "brightness(1.2)";
+      }, 380);
+    }
   },
   clipPointerMove: function (e) {
     const d = this._clipPointer;
@@ -1140,6 +1155,14 @@ window.FRUXA_NLE = {
     e.preventDefault(); e.stopPropagation();
     const t = this.tracks[d.index];
     if (!t) return;
+    if (d.pendingLongPress) {
+      if (Math.hypot(e.clientX - d.startX, e.clientY - (d.startY ?? e.clientY)) > 12) {
+        clearTimeout(d.longPressTimer);
+        d.pendingLongPress = false;
+        this._clipPointer = null;
+      }
+      return;
+    }
     d.lastX = e.clientX;
     // Keep scrolling while the pointer stays near a viewport edge, even if
     // the finger/mouse pauses there; movement is recalculated every frame.
@@ -1185,6 +1208,7 @@ window.FRUXA_NLE = {
   clipPointerUp: function (e) {
     const d = this._clipPointer;
     if (!d || (e.pointerId !== undefined && e.pointerId !== d.pointerId)) return;
+    if (d.longPressTimer) clearTimeout(d.longPressTimer);
     if (d.autoScrollFrame) cancelAnimationFrame(d.autoScrollFrame);
     this._clipPointer = null;
     this.syncTimelineEnd(); this.queueSave(); this.renderTracks(); this.requestDraw();
