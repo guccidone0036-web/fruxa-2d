@@ -30,7 +30,7 @@ window.FRUXA_NLE = {
     });
   },
   getActiveEnd: function () {
-    if (!this.tracks.length) return 5.0;
+    // Include audio duration even when no visual layers have been added yet.
     let maxEnd = 0.5;
     this.tracks.forEach(t => {
       const end = (t.start || 0) + (t.dur || 0);
@@ -39,7 +39,7 @@ window.FRUXA_NLE = {
     if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au && isFinite(FRUXA_2D_AUDIO.au.duration)) {
       maxEnd = Math.max(maxEnd, FRUXA_2D_AUDIO.au.duration);
     }
-    return +maxEnd.toFixed(1);
+    return Math.ceil(maxEnd * 10) / 10;
   },
   syncTimelineEnd: function () {
     this.totalSec = Math.max(2, this.getActiveEnd());
@@ -1180,7 +1180,9 @@ window.FRUXA_NLE = {
         : Array.from({length:140},()=>'<i style="display:block;flex:1;min-width:1px;height:2px;background:rgba(233,213,255,.25);border-radius:2px"></i>').join("");
       const track = (FRUXA_2D_AUDIO.tracks || []).find(t => t.url === src || t.url === au.src || t.url === au.currentSrc);
       const name = track && track.name ? track.name : "Voice / Music";
-      const audioWidth = Math.max(120, Math.min(timelineWidth, (isFinite(au.duration) && au.duration > 0 ? au.duration : this.totalSec) * pxPerSec));
+      // Audio layer must occupy its full real duration; timeline width is expanded
+      // from getActiveEnd(), so never clamp this clip to the old viewport width.
+      const audioWidth = Math.max(120, Math.ceil((isFinite(au.duration) && au.duration > 0 ? au.duration : this.totalSec) * pxPerSec));
       html += `<div style="height:38px;width:${audioWidth}px;box-sizing:border-box;position:relative;background:linear-gradient(90deg,#581c87,#7e22ce);border:1px solid #c084fc;border-radius:8px;margin-bottom:4px;padding:3px 7px;overflow:hidden">
         <div style="position:absolute;inset:0;display:flex;align-items:center;gap:1px;padding:3px 7px;pointer-events:none">${bars}</div>
         <span style="position:relative;z-index:1;font-size:9px;font-weight:800;color:#fff;text-shadow:0 1px 3px #3b0764;white-space:nowrap;overflow:hidden">${String(name).replace(/[&<>"]/g,"")}</span>
