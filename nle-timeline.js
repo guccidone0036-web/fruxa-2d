@@ -822,62 +822,74 @@ window.FRUXA_NLE = {
     this.playing = !this.playing;
     const b = document.getElementById("nlePlayBtn");
     if (b) b.textContent = this.playing ? "⏸" : "▶";
-    if (this.playing) {
-      if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
-        try {
-          FRUXA_2D_AUDIO.au.currentTime = this.curSec;
-          const playPromise = FRUXA_2D_AUDIO.au.play();
-          if (playPromise && playPromise.catch) playPromise.catch(() => {});
-        } catch (e) {}
-      }
-      this.lastTick = performance.now();
-      this._lastPlaybackPaint = 0;
-      const loop = (now) => {
-        if (!this.playing) return;
-        const dt = Math.min(0.1, Math.max(0, (now - this.lastTick) / 1000));
-        this.lastTick = now;
-        this.curSec += dt;
-        if (this.curSec >= this.totalSec) this.curSec = 0;
-
-        // Keep the animation/render workload bounded on mobile devices.
-        // Audio remains on the browser's native audio clock.
-        if (now - this._lastPlaybackPaint >= 33) {
-          this._lastPlaybackPaint = now;
-          const lbl = document.getElementById("timeLbl");
-          if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
-          const scrollBox = document.getElementById("nleTracks");
-          if (scrollBox) {
-            const targetScroll = Math.max(0, this.curSec * 70);
-            if (Math.abs(scrollBox.scrollLeft - targetScroll) > 1.5) {
-              this._timelineProgramScroll = true;
-              scrollBox.scrollLeft = targetScroll;
-              requestAnimationFrame(() => { this._timelineProgramScroll = false; });
-            }
-          }
-          this.tracks.forEach(t => {
-            if (t.type === "vid" && t.item && t.item.vid) {
-              const v = t.item.vid;
-              const active = this.curSec >= t.start && this.curSec <= t.start + t.dur;
-              if (active) {
-                v.playbackRate = t.speed || 1;
-                if (v.paused) {
-                  const p = v.play();
-                  if (p && p.catch) p.catch(() => {});
-                }
-              } else if (!v.paused) v.pause();
-            }
-          });
-          this.drawStage();
-        }
-        this.rafId = requestAnimationFrame(loop);
-      };
-      this.rafId = requestAnimationFrame(loop);
-    } else {
+    if (!this.playing) {
       cancelAnimationFrame(this.rafId);
       if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) FRUXA_2D_AUDIO.au.pause();
-      this.tracks.forEach(t => { if (t.type === "vid" && t.item && t.item.vid) t.item.vid.pause(); });
-      this.renderTracks(); this.requestDraw();
+      this.tracks.forEach(t => {
+        if (t.type === "vid" && t.item && t.item.vid) {
+          t.item.vid.pause();
+          t._nleWasActive = false;
+        }
+      });
+      this.renderTracks();
+      this.requestDraw();
+      return;
     }
+    const au = window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au;
+    if (au) {
+      try {
+        au.currentTime = Math.min(this.curSec, isFinite(au.duration) ? au.duration : this.curSec);
+        const pp = au.play();
+        if (pp && pp.catch) pp.catch(() => {});
+      } catch (e) {}
+    }
+    this.lastTick = performance.now();
+    this._lastPlaybackPaint = 0;
+    const loop = (now) => {
+      if (!this.playing) return;
+      const dt = Math.max(0, (now - this.lastTick) / 1000);
+      this.lastTick = now;
+      // Audio's native clock is the master whenever it is actively playing.
+      if (au && !au.paused && !au.ended && isFinite(au.currentTime)) this.curSec = au.currentTime;
+      else this.curSec += dt;
+      if (this.curSec >= this.totalSec) {
+        this.curSec = 0;
+        if (au) {
+          try { au.currentTime = 0; const pp = au.play(); if (pp && pp.catch) pp.catch(() => {}); } catch (e) {}
+        }
+      }
+      if (now - this._lastPlaybackPaint >= 33) {
+        this._lastPlaybackPaint = now;
+        const lbl = document.getElementById("timeLbl");
+        if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
+        const scrollBox = document.getElementById("nleTracks");
+        if (scrollBox) {
+          const targetScroll = Math.max(0, this.curSec * 70);
+          if (Math.abs(scrollBox.scrollLeft - targetScroll) > 1.5) {
+            this._timelineProgramScroll = true;
+            scrollBox.scrollLeft = targetScroll;
+            requestAnimationFrame(() => { this._timelineProgramScroll = false; });
+          }
+        }
+        this.tracks.forEach(t => {
+          if (t.type !== "vid" || !t.item || !t.item.vid) return;
+          const v = t.item.vid;
+          const active = this.curSec >= t.start && this.curSec < t.start + t.dur;
+          if (active) {
+            const rel = Math.max(0, (this.curSec - t.start) * (t.speed || 1));
+            if (!t._nleWasActive || Math.abs((v.currentTime || 0) - rel) > 0.45) {
+              try { v.currentTime = Math.min(rel, Math.max(0, (v.duration || rel) - 0.04)); } catch (e) {}
+            }
+            v.playbackRate = t.speed || 1;
+            if (v.paused) { const pp = v.play(); if (pp && pp.catch) pp.catch(() => {}); }
+          } else if (!v.paused) v.pause();
+          t._nleWasActive = active;
+        });
+        this.drawStage();
+      }
+      this.rafId = requestAnimationFrame(loop);
+    };
+    this.rafId = requestAnimationFrame(loop);
   },
   getInterp: function (t, f) {
     if (t.pathA && t.pathZ) {
@@ -1107,7 +1119,7 @@ window.FRUXA_NLE = {
     // Layer clips keep their own move/trim pointer handling.
     if (e.target.closest && e.target.closest(".clip-bar")) return;
     if (e.button !== undefined && e.button !== 0) return;
-    this._timelinePan = { pointerId: e.pointerId, startX: e.clientX, startScroll: e.currentTarget.scrollLeft, moved: false };
+    this._timelinePan = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, startScroll: e.currentTarget.scrollLeft, moved: false };
     if (e.pointerType === "touch") e.preventDefault();
     if (e.currentTarget.setPointerCapture && e.pointerId !== undefined) e.currentTarget.setPointerCapture(e.pointerId);
   },
@@ -1123,8 +1135,18 @@ window.FRUXA_NLE = {
   },
   timelinePanUp: function (e) {
     if (this._timelinePan && (e.pointerId === undefined || e.pointerId === this._timelinePan.pointerId)) {
-      if (this._timelinePan.moved) this._suppressTimelineClick = true;
+      const pan = this._timelinePan;
       this._timelinePan = null;
+      if (pan.moved) this._suppressTimelineClick = true;
+      else {
+        const box = document.getElementById("nleTracks");
+        if (box && e.clientX != null) {
+          const sec = Math.max(0, Math.min(this.totalSec,
+            (box.scrollLeft + e.clientX - box.getBoundingClientRect().left - box.clientWidth / 2) / 70));
+          this.deselectAll();
+          this.seek(sec, false);
+        }
+      }
     }
   },
   clipPointerDown: function (e, index) {
@@ -1252,12 +1274,17 @@ window.FRUXA_NLE = {
       // Calculate width before building fallback waveform bars.
       const audioWidth = Math.max(120, Math.ceil((isFinite(au.duration) && au.duration > 0 ? au.duration : this.totalSec) * pxPerSec));
       const ready = FRUXA_2D_AUDIO._visualPeaksSrc === src && Array.isArray(peaks) && peaks.length;
-      const bars = ready
-        ? peaks.map(v => {
-            const amp = v < 0.006 ? 2 : Math.max(3, Math.min(44, Math.round(Math.sqrt(v) * 48)));
-            return `<i style="display:block;flex:1;min-width:1px;max-width:3px;height:${amp}px;background:${v < 0.006 ? "rgba(220,252,247,.24)" : "rgba(204,251,241,.98)"};border-radius:2px;box-shadow:0 0 2px rgba(255,255,255,.28)"></i>`;
-          }).join("")
-        : Array.from({length:Math.max(180,Math.min(1600,Math.ceil(audioWidth/2)))},(_,i)=>`<i style="display:block;flex:1;min-width:1px;max-width:3px;height:${i%9===0?5:2}px;background:rgba(204,251,241,.25);border-radius:2px"></i>`).join("");
+      const waveCount = Math.max(120, Math.min(480, Math.ceil(audioWidth / 4)));
+      const bars = Array.from({length:waveCount},(_,i)=>{
+        let v = 0;
+        if (ready) {
+          const from = Math.floor(i * peaks.length / waveCount);
+          const to = Math.max(from + 1, Math.floor((i + 1) * peaks.length / waveCount));
+          for (let j = from; j < to && j < peaks.length; j++) v = Math.max(v, peaks[j] || 0);
+        } else v = i % 9 === 0 ? 0.012 : 0;
+        const amp = v < 0.006 ? 2 : Math.max(3, Math.min(44, Math.round(Math.sqrt(v) * 48)));
+        return `<i style="display:block;flex:1;min-width:1px;max-width:3px;height:${amp}px;background:${v < 0.006 ? "rgba(220,252,247,.24)" : "rgba(204,251,241,.98)"};border-radius:2px"></i>`;
+      }).join("");
       const track = (FRUXA_2D_AUDIO.tracks || []).find(t => t.url === src || t.url === au.src || t.url === au.currentSrc);
       const name = track && track.name ? track.name : "Voice / Music";
       html += `<div style="height:50px;width:${audioWidth}px;margin-left:${offsetX}px;box-sizing:border-box;position:relative;background:linear-gradient(90deg,#0f9f91,#0d9488);border:1px solid #2dd4bf;border-radius:5px;margin-bottom:4px;padding:3px 7px;overflow:hidden">
@@ -1307,25 +1334,34 @@ window.FRUXA_NLE = {
       // Visual-only layer preview: image, video frame, or FLA character snapshot.
       let layerPreview = "";
       try {
-        const pc = document.createElement("canvas");
-        pc.width = 96; pc.height = 54;
-        const px = pc.getContext("2d");
-        px.clearRect(0, 0, 96, 54);
-        if (t.type === "img" || t.type === "bg") {
-          const im = t.item && (t.item.img || (t.item.animFrames && t.item.animFrames[0]));
-          if (im && im.complete && im.naturalWidth > 0) px.drawImage(im, 0, 0, 96, 54);
-        } else if (t.type === "vid") {
-          const vd = t.item && t.item.vid;
-          if (vd && vd.readyState >= 2 && vd.videoWidth) px.drawImage(vd, 0, 0, 96, 54);
-          else if (t.lastCvs) px.drawImage(t.lastCvs, 0, 0, 96, 54);
-        } else if (t.type === "char" && t.item && t.item.liveFla && typeof t.item.liveFla.drawAt === "function") {
-          px.save(); px.translate(48, 27); px.scale(0.083, 0.083);
-          t.item.liveFla.drawAt(px, 0, 650, 650);
-          px.restore();
-        } else if (t.type === "char" && t.item && t.item.img && t.item.img.complete) {
-          px.drawImage(t.item.img, 0, 0, 96, 54);
+        if (t._timelinePreviewItem !== t.item) {
+          t._timelinePreviewItem = t.item;
+          t._timelinePreviewData = "";
         }
-        if (px.getImageData(0, 0, 96, 54).data.some((v, n) => n % 4 === 3 && v > 0)) layerPreview = pc.toDataURL("image/jpeg", 0.72);
+        if (!t._timelinePreviewData) {
+          const pc = document.createElement("canvas");
+          pc.width = 96; pc.height = 54;
+          const px = pc.getContext("2d");
+          px.clearRect(0, 0, 96, 54);
+          if (t.type === "img" || t.type === "bg") {
+            const im = t.item && (t.item.img || (t.item.animFrames && t.item.animFrames[0]));
+            if (im && im.complete && im.naturalWidth > 0) px.drawImage(im, 0, 0, 96, 54);
+          } else if (t.type === "vid") {
+            const vd = t.item && t.item.vid;
+            if (vd && vd.readyState >= 2 && vd.videoWidth) px.drawImage(vd, 0, 0, 96, 54);
+            else if (t.lastCvs) px.drawImage(t.lastCvs, 0, 0, 96, 54);
+          } else if (t.type === "char" && t.item && t.item.liveFla && typeof t.item.liveFla.drawAt === "function") {
+            px.save(); px.translate(48, 27); px.scale(0.083, 0.083);
+            t.item.liveFla.drawAt(px, 0, 650, 650);
+            px.restore();
+          } else if (t.type === "char" && t.item && t.item.img && t.item.img.complete) {
+            px.drawImage(t.item.img, 0, 0, 96, 54);
+          }
+          if (px.getImageData(0, 0, 96, 54).data.some((v, n) => n % 4 === 3 && v > 0)) {
+            t._timelinePreviewData = pc.toDataURL("image/jpeg", 0.72);
+          }
+        }
+        layerPreview = t._timelinePreviewData || "";
       } catch (e) {}
       const kDots = Object.keys(t.keyframes || {}).map(kf => {
         const kp = Math.min(96, Math.max(2, ((kf / this.fps) / this.totalSec) * 100));
