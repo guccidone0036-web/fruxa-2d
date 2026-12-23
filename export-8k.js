@@ -163,9 +163,14 @@ window.FRUXA_2D_EXPORT = {
 
       // Keep MP4 where supported; otherwise use a browser-supported WebM encoder.
       const candidates = [
-        "video/mp4;codecs=avc1.640028",
+        // H.264 High Profile Level 5.1 supports 4K at 30 FPS and is
+        // preferred for broadly compatible MP4 playback.
+        'video/mp4;codecs="avc1.640033"',
+        'video/mp4;codecs="avc1.4d4033"',
+        'video/mp4;codecs="avc1.42e033"',
         "video/mp4;codecs=avc1",
         "video/mp4",
+        // Fallback only on browsers that cannot record H.264 MP4.
         "video/webm;codecs=vp9",
         "video/webm;codecs=vp8",
         "video/webm"
@@ -267,7 +272,7 @@ window.FRUXA_2D_EXPORT = {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
       if (modal) modal.style.display = "none";
-      if (info) info.innerHTML = `Export complete • ${this.fmtTime(activeDur)} • ${ext.toUpperCase()} • ${actualMbps} Mbps • ${audioIncluded ? "Music included" : (au ? "Music capture not supported by this browser" : "No music track")}`;
+      if (info) info.innerHTML = `Export complete • ${this.fmtTime(activeDur)} • ${isMp4 ? "H.264 MP4 (Most Compatible)" : "WebM fallback (H.264 MP4 unavailable)"} • ${actualMbps} Mbps actual • ${(finalBlob.size / 1048576).toFixed(1)} MB • ${audioIncluded ? "Music included" : (au ? "Music capture not supported by this browser" : "No music track")}`;
       cleanup();
     } catch (err) {
       cleanup();
