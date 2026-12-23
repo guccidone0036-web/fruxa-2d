@@ -47,7 +47,80 @@ window.FRUXA_NLE = {
     const lbl = document.getElementById("timeLbl");
     if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
   },
+  _historyStack: [],
+  _historyIndex: -1,
+  _historyApplying: false,
+  cloneHistoryTrack: function (t) {
+    const copy = { ...t, item: t.item };
+    ["keyframes", "camPathA", "camPathZ"].forEach(k => {
+      if (t[k] && typeof t[k] === "object") copy[k] = JSON.parse(JSON.stringify(t[k]));
+    });
+    return copy;
+  },
+  makeHistoryState: function () {
+    return {
+      tracks: this.tracks.map(t => this.cloneHistoryTrack(t)),
+      selIdx: this.selIdx,
+      curSec: this.curSec,
+      totalSec: this.totalSec
+    };
+  },
+  resetHistory: function () {
+    this._historyStack = [this.makeHistoryState()];
+    this._historyIndex = 0;
+    this._historyApplying = false;
+    this.updateHistoryButtons();
+  },
+  recordHistory: function () {
+    if (this._historyApplying) return;
+    const state = this.makeHistoryState();
+    if (this._historyIndex >= 0) {
+      const current = this._historyStack[this._historyIndex];
+      // Avoid duplicate entries when multiple controls save the same state.
+      const signature = x => JSON.stringify({ tracks: x.tracks.map(t => {
+        const y = { ...t, item: t.item ? (t.item.name || t.item.srcData || t.item.img && t.item.img.src || "media") : null };
+        return y;
+      }), selIdx: x.selIdx, curSec: x.curSec, totalSec: x.totalSec });
+      if (signature(current) === signature(state)) return;
+      this._historyStack = this._historyStack.slice(0, this._historyIndex + 1);
+    } else this._historyStack = [];
+    this._historyStack.push(state);
+    if (this._historyStack.length > 80) this._historyStack.shift();
+    this._historyIndex = this._historyStack.length - 1;
+    this.updateHistoryButtons();
+  },
+  restoreHistoryState: function (state) {
+    if (!state) return;
+    this._historyApplying = true;
+    this.tracks = state.tracks.map(t => this.cloneHistoryTrack(t));
+    this.selIdx = state.selIdx;
+    this.curSec = state.curSec;
+    this.totalSec = state.totalSec;
+    this.syncTimelineEnd();
+    this.renderTracks();
+    this.requestDraw();
+    this.queueSave();
+    this._historyApplying = false;
+    this.updateHistoryButtons();
+  },
+  undo: function () {
+    if (this._historyIndex <= 0) return;
+    this._historyIndex--;
+    this.restoreHistoryState(this._historyStack[this._historyIndex]);
+  },
+  redo: function () {
+    if (this._historyIndex < 0 || this._historyIndex >= this._historyStack.length - 1) return;
+    this._historyIndex++;
+    this.restoreHistoryState(this._historyStack[this._historyIndex]);
+  },
+  updateHistoryButtons: function () {
+    const undo = document.getElementById("nleUndoBtn");
+    const redo = document.getElementById("nleRedoBtn");
+    if (undo) undo.disabled = this._historyIndex <= 0;
+    if (redo) redo.disabled = this._historyIndex < 0 || this._historyIndex >= this._historyStack.length - 1;
+  },
   queueSave: function () {
+    this.recordHistory();
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => this.saveDraft(false), 450);
   },
@@ -193,6 +266,7 @@ window.FRUXA_NLE = {
     this.syncTimelineEnd();
     this.renderTracks();
     this.requestDraw();
+    this.resetHistory();
   },
   openHistory: async function () {
     const box = document.getElementById("draftList");
@@ -261,6 +335,7 @@ window.FRUXA_NLE = {
     this.closeAllPanels();
     this.renderTracks();
     this.requestDraw();
+    this.resetHistory();
   },
   addBg: function (inp) {
     const f = inp.files[0];
