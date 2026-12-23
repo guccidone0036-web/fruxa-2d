@@ -416,14 +416,15 @@ window.FRUXA_NLE = {
     this.renderTracks();
     this.requestDraw();
   },
-  selectLayer: function (i) {
+  selectLayer: function (i, skipRender) {
     this.selIdx = i;
     this.closeAllPanels();
     const t = this.tracks[i];
     const ctxBar = document.getElementById("selCtxBar");
     if (!t) {
       if (ctxBar) ctxBar.style.display = "none";
-      this.renderTracks(); this.requestDraw();
+      if (!skipRender) this.renderTracks();
+      this.requestDraw();
       return;
     }
     if (ctxBar) ctxBar.style.display = (t.type === "cam") ? "none" : "flex";
@@ -435,7 +436,7 @@ window.FRUXA_NLE = {
     if (btn) btn.textContent = (!t.chroma || t.chroma === "none") ? "Chroma Key" : (t.chroma === "blue" ? "Blue Off" : "Green Off");
     const sl = document.getElementById("sizeSl");
     if (sl) sl.value = Math.min(4, t.scale || 1);
-    this.renderTracks();
+    if (!skipRender) this.renderTracks();
     this.requestDraw();
   },
   setCamNode: function (node) {
@@ -1083,12 +1084,15 @@ window.FRUXA_NLE = {
   },
   clipPointerDown: function (e, index) {
     const t = this.tracks[index];
-    if (!t || t.type === "cam" || t.type === "bg") return;
+    if (!t) return;
     e.preventDefault();
     e.stopPropagation();
-    this.selectLayer(index);
-    const liveEl = document.querySelector('.clip-bar[data-layer-index="' + index + '"]');
+    // Keep the active pointer target attached while changing layer selection.
+    this.selectLayer(index, true);
+    const liveEl = e.currentTarget;
     if (!liveEl) return;
+    liveEl.style.border = "2.5px solid #fde047";
+    if (t.type === "cam" || t.type === "bg") return;
     const rect = liveEl.getBoundingClientRect();
     const edge = Math.min(34, Math.max(18, rect.width * 0.16));
     const localX = e.clientX - rect.left;
@@ -1260,7 +1264,7 @@ window.FRUXA_NLE = {
       }).join("");
       html += `<div style="height:26px;position:relative;margin-bottom:5px">${kDots}
               <div class="clip-bar" data-layer-index="${i}" onpointerdown="FRUXA_NLE.clipPointerDown(event,${i})" onpointermove="FRUXA_NLE.clipPointerMove(event)" onpointerup="FRUXA_NLE.clipPointerUp(event)" onpointercancel="FRUXA_NLE.clipPointerUp(event)" style="position:absolute;left:${left}px;width:${width}px;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 12px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:grab;z-index:2;box-sizing:border-box;touch-action:none;user-select:none">
-          ${layerPreview ? `<span aria-hidden="true" style="position:absolute;left:30px;right:30px;top:2px;bottom:2px;background-image:url("${layerPreview}");background-repeat:repeat-x;background-size:54px 100%;background-position:left center;opacity:.95;pointer-events:none;border-radius:4px"></span>` : ""}
+          ${layerPreview ? `<span aria-hidden="true" style="position:absolute;left:30px;right:30px;top:2px;bottom:2px;background-image:url('${layerPreview}');background-repeat:repeat-x;background-size:54px 100%;background-position:left center;opacity:.95;pointer-events:none;border-radius:4px"></span>` : ""}
           <span style="position:absolute;left:0;top:0;bottom:0;width:30px;background:rgba(255,255,255,.24);border-right:2px solid rgba(255,255,255,.65);cursor:ew-resize;z-index:3;touch-action:none"></span>
           <span style="display:block;padding:0 22px 0 ${layerPreview ? "58px" : "22px"};overflow:hidden;text-overflow:ellipsis;position:relative;z-index:1;text-shadow:0 1px 2px #000">${t.label}</span>
           <span style="position:absolute;right:0;top:0;bottom:0;width:30px;background:rgba(255,255,255,.24);border-left:2px solid rgba(255,255,255,.65);cursor:ew-resize;z-index:3;touch-action:none"></span>
