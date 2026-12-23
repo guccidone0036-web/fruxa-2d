@@ -104,8 +104,8 @@ window.FRUXA_FLA_PARSER = {
       +(m.getAttribute("b") || 0),
       +(m.getAttribute("c") || 0),
       +(m.getAttribute("d") || 1),
-      +(m.getAttribute("tx") || 0) / 20,
-      +(m.getAttribute("ty") || 0) / 20
+      +(m.getAttribute("tx") || 0),
+      +(m.getAttribute("ty") || 0)
     );
   },
 
