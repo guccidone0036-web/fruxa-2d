@@ -93,15 +93,11 @@ window.FRUXA_NLE = {
         totalSec: this.totalSec,
         curSec: this.curSec,
         thumb,
-        audioTracks: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.tracks.map(t => ({ name:t.name, dataUrl:t.dataUrl || "" })) : [],
+        audioTracks: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.tracks.map(t => ({ name:t.name, blob:t.blob || null, dataUrl:t.dataUrl || "" })) : [],
         audioActiveIndex: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.tracks.findIndex(t => t.url === (FRUXA_2D_AUDIO.au && (FRUXA_2D_AUDIO.au.currentSrc || FRUXA_2D_AUDIO.au.src))) : -1,
         audioVol: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.vol : 1,
         audioPitch: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.pitch : 1,
         tracks: this.tracks.map(t => ({
-          ...Object.fromEntries(Object.entries(t).filter(([key, value]) =>
-            key !== "item" && !key.startsWith("_") &&
-            (value === null || ["string", "number", "boolean", "object"].includes(typeof value))
-          ).map(([key, value]) => [key, value])),
           id: t.id, type: t.type, label: t.label, start: t.start, dur: t.dur,
           x: t.x, y: t.y, scale: t.scale, rot: t.rot, flipX: t.flipX || 1,
           chroma: t.chroma || "none", blend: t.blend || "source-over",
@@ -124,7 +120,14 @@ window.FRUXA_NLE = {
       tx.objectStore("drafts").put(snap);
       await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error); });
       if (manual) alert("✅ Project Draft History mein save ho gaya!");
-    } catch (e) {}
+    } catch (e) {
+      console.error("Fruxa draft save failed:", e);
+      if (manual) alert("Draft save nahi ho payi: " + (e && e.message ? e.message : "Storage error"));
+      const st = document.getElementById("audioStat");
+      if (st && !manual) st.textContent = "⚠️ Draft save failed — storage check karein.";
+      return false;
+    }
+    return true;
   },
   autoRestoreLast: async function () {
     try {
@@ -176,7 +179,8 @@ window.FRUXA_NLE = {
         const mime = (parts[0].match(/data:([^;]+)/) || [,"audio/mpeg"])[1];
         const raw = atob(parts[1] || ""), bytes = new Uint8Array(raw.length);
         for (let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
-        return { name:t.name || "Audio", url:URL.createObjectURL(new Blob([bytes], {type:mime})), dataUrl:t.dataUrl };
+        const blob = t.blob instanceof Blob ? t.blob : new Blob([bytes], {type:mime});
+        return { name:t.name || "Audio", url:URL.createObjectURL(blob), blob, dataUrl:t.dataUrl || "" };
       });
       audio.vol = Number(d.audioVol) || 1;
       audio.pitch = Number(d.audioPitch) || 1;
@@ -433,6 +437,7 @@ window.FRUXA_NLE = {
   },
   deselectAll: function () {
     this.selIdx = -1;
+    if (window.FRUXA_2D_AUDIO) FRUXA_2D_AUDIO._timelineSelected = false;
     this.closeAllPanels();
     const ctxBar = document.getElementById("selCtxBar");
     if (ctxBar) ctxBar.style.display = "none";
@@ -441,6 +446,7 @@ window.FRUXA_NLE = {
   },
   selectLayer: function (i, skipRender) {
     this.selIdx = i;
+    if (window.FRUXA_2D_AUDIO) FRUXA_2D_AUDIO._timelineSelected = false;
     this.closeAllPanels();
     const t = this.tracks[i];
     const ctxBar = document.getElementById("selCtxBar");
@@ -1311,9 +1317,10 @@ window.FRUXA_NLE = {
       }).join("");
       const track = (FRUXA_2D_AUDIO.tracks || []).find(t => t.url === src || t.url === au.src || t.url === au.currentSrc);
       const name = track && track.name ? track.name : "Voice / Music";
-      html += `<div style="height:50px;width:${audioWidth}px;margin-left:${offsetX}px;box-sizing:border-box;position:relative;background:linear-gradient(90deg,#0f9f91,#0d9488);border:1px solid #2dd4bf;border-radius:5px;margin-bottom:4px;padding:3px 7px;overflow:hidden">
+      const audioSelected = !!FRUXA_2D_AUDIO._timelineSelected;
+      html += `<div class="clip-bar audio-clip-bar" onclick="FRUXA_2D_AUDIO.toggleTimelineSelect()" style="height:50px;width:${audioWidth}px;margin-left:${offsetX}px;box-sizing:border-box;position:relative;background:linear-gradient(90deg,#0f9f91,#0d9488);border:${audioSelected ? "2.5px solid #fde047" : "1px solid #2dd4bf"};border-radius:5px;margin-bottom:4px;padding:3px 7px;overflow:hidden;cursor:pointer;touch-action:pan-y;user-select:none">
         <div style="position:absolute;inset:0;display:flex;align-items:center;gap:1px;padding:3px 7px;pointer-events:none">${bars}</div>
-        <span style="position:relative;z-index:1;font-size:9px;font-weight:800;color:#fff;text-shadow:0 1px 3px #3b0764;white-space:nowrap;overflow:hidden">${String(name).replace(/[&<>"]/g,"")}</span>
+        <span style="position:relative;z-index:1;font-size:9px;font-weight:800;color:#fff;text-shadow:0 1px 3px #3b0764;white-space:nowrap;overflow:hidden;pointer-events:none">${String(name).replace(/[&<>"]/g,"")}</span>
       </div>`;
       if (!ready && src && FRUXA_2D_AUDIO._visualPeaksSrc !== src && !FRUXA_2D_AUDIO._visualPeaksLoading) {
         FRUXA_2D_AUDIO._visualPeaksLoading = true;
