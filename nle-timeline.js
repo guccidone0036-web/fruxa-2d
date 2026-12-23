@@ -1150,24 +1150,7 @@ window.FRUXA_NLE = {
       d.autoScrollFrame = requestAnimationFrame(applyDragPosition);
     };
     if (!d.autoScrollFrame) d.autoScrollFrame = requestAnimationFrame(applyDragPosition);
-    const minDur = 0.1;
-    if (d.mode === "move") t.start = Math.max(0, d.originalStart + delta);
-    else if (d.mode === "left") {
-      const end = d.originalStart + d.originalDur;
-      t.start = Math.max(0, Math.min(end - minDur, d.originalStart + delta));
-      t.dur = end - t.start;
-    } else t.dur = Math.max(minDur, d.originalDur + delta);
-    const neededEnd = t.start + t.dur + 2;
-    if (neededEnd > this.totalSec) {
-      this.totalSec = Math.ceil(neededEnd);
-      const inner = document.querySelector("#nleTracks .nle-timeline-inner");
-      if (inner) { inner.style.width = (this.totalSec * 70) + "px"; inner.style.minWidth = inner.style.width; }
-      const lbl = document.getElementById("timeLbl");
-      if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
-    }
-    const el = e.currentTarget;
-    el.style.left = (t.start * 70) + "px";
-    el.style.width = Math.max(12, t.dur * 70) + "px";
+
   },
   clipPointerUp: function (e) {
     const d = this._clipPointer;
