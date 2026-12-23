@@ -115,7 +115,7 @@ window.FRUXA_FLA = {
     const rawXmlMap = data.rawXmlMap || {}, symIndex = data.symIndex || {}, symCache = {}, bitmapsMap = {}, rawImgs = [];
     await Promise.all(Object.keys(data.bitmaps || {}).map(async path => {
       const im = new Image(), bytes = new Uint8Array(data.bitmaps[path]);
-      const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : "image/jpeg");
+      const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : (/\.gif$/i.test(path) ? "image/gif" : (/\.svg$/i.test(path) ? "image/svg+xml" : "image/jpeg")));
       const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
       im.src = url;
       await new Promise(resolve => { if (im.complete && im.naturalWidth) resolve(); else { im.onload = resolve; im.onerror = resolve; } });
@@ -177,7 +177,7 @@ window.FRUXA_FLA = {
             symIndex[symName] = symName;
             symIndex[symName.toLowerCase()] = symName;
           } else if (val instanceof Uint8Array) {
-            const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : "image/jpeg");
+            const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : (/\.gif$/i.test(path) ? "image/gif" : (/\.svg$/i.test(path) ? "image/svg+xml" : "image/jpeg")));
             const im = new Image();
             im.src = URL.createObjectURL(new Blob(new Array(val), { type: mime }));
             const shortName = path.split("/").pop();
@@ -216,7 +216,7 @@ window.FRUXA_FLA = {
 
         const persistData = {
           name: cleanName, domXml, rawXmlMap, symIndex, animLen, thumbSrc: thumbImg.src,
-          bitmaps: Object.fromEntries(Object.entries(rawMap).filter(([path,val]) => val instanceof Uint8Array && /\.(png|jpg|jpeg|webp)$/i.test(path)).map(([path,val]) => [path, Array.from(val)]))
+          bitmaps: Object.fromEntries(Object.entries(rawMap).filter(([path,val]) => val instanceof Uint8Array && /\.(png|jpg|jpeg|webp|gif|svg)$/i.test(path)).map(([path,val]) => [path, Array.from(val)]))
         };
         const livePlayer = {
           isLiveFla: true, maxF: animLen, persistData,
@@ -232,8 +232,6 @@ window.FRUXA_FLA = {
         this.pendingChar = { id: "fla_" + Date.now() + Math.random(), name: cleanName, img: thumbImg, liveFla: livePlayer, animFrames: new Array(), frames: Math.max(60, animLen) };
         this.setLoaderUi(100, `✅ "${cleanName}" (${animLen} frames) Added to layer!`, false);
         this.confirmAddToLayer();
-        continue;
-
         const pCvs = document.getElementById("flaPrevCvs");
         if (pCvs) {
           let pf = 0;
