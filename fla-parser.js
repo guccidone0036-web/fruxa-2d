@@ -171,11 +171,12 @@ window.FRUXA_FLA_PARSER = {
     const strokePaths = new Array();
     shapeEl.querySelectorAll("Edge").forEach(ed => {
       const raw = ed.getAttribute("edges") || "";
+      const cubicRaw = ed.getAttribute("cubics") || "";
       let f0 = ed.getAttribute("fillStyle0");
       let f1 = ed.getAttribute("fillStyle1");
       let st = ed.getAttribute("strokeStyle");
       const tokens = raw.match(/#[0-9A-Fa-f.]+|[!|/[\\]()Ss]|[+-]?\\d*\\.?\\d+/g);
-      if (!tokens || tokens.length < 3) return;
+      if ((!tokens || tokens.length < 3) && !cubicRaw) return;
       let i = 0, cx = 0, cy = 0, segPts = new Array();
       const flushSeg = () => {
         if (segPts.length < 2) { segPts = new Array(); return; }
@@ -198,7 +199,7 @@ window.FRUXA_FLA_PARSER = {
         }
         segPts = new Array();
       };
-      while (i < tokens.length) {
+      while (tokens && i < tokens.length) {
         const tk = tokens[i];
         if (tk === "!" && i + 2 < tokens.length) {
           flushSeg(); cx = this.parseTwip(tokens[i + 1]); cy = this.parseTwip(tokens[i + 2]);
@@ -224,6 +225,51 @@ window.FRUXA_FLA_PARSER = {
           segPts.push({ x: cx, y: cy });
           i += 2;
         } else i++;
+      }
+
+      // XFL also stores many shapes as cubic Bezier paths in the separate
+      // "cubics" attribute. These are not a fallback for "edges": they are
+      // the only geometry on a large number of Animate exports.
+      if (cubicRaw) {
+        const ct = cubicRaw.match(/\\(;|\\);|[()!;qQ]|#[0-9A-Fa-f.]+|[+-]?\\d*\\.?\\d+/g) || [];
+        let ci = 0;
+        const isCoord = v => v !== undefined && !["!", "(", ")", "(;", ");", ";", "q", "Q"].includes(v);
+        const readCubicRun = () => {
+          while (ci < ct.length && ct[ci] !== "q" && ct[ci] !== "Q" && ct[ci] !== ");" && ct[ci] !== ")") {
+            if (ci + 5 >= ct.length || !ct.slice(ci, ci + 6).every(isCoord)) break;
+            const vals = ct.slice(ci, ci + 6).map(v => this.parseTwip(v));
+            if (vals.every(Number.isFinite)) {
+              const [c1x, c1y, c2x, c2y, x, y] = vals;
+              segPts.push({ x, y, c: true, c1x, c1y, c2x, c2y });
+              cx = x; cy = y;
+            }
+            ci += 6;
+          }
+        };
+        while (ci < ct.length) {
+          const tk = ct[ci];
+          if (tk === "!") {
+            flushSeg();
+            if (ci + 2 < ct.length) {
+              cx = this.parseTwip(ct[ci + 1]); cy = this.parseTwip(ct[ci + 2]);
+              if (Number.isFinite(cx) && Number.isFinite(cy)) segPts.push({ x: cx, y: cy });
+            }
+            ci += 3;
+          } else if (tk === "(;") {
+            ci++;
+            readCubicRun();
+          } else if (tk === "(") {
+            ci++;
+            while (ci < ct.length && ct[ci] !== ";") ci++;
+            if (ci < ct.length && ct[ci] === ";") ci++;
+            readCubicRun();
+          } else if (tk === "q" || tk === "Q") {
+            ci++;
+            while (ci < ct.length && ct[ci] !== ");" && ct[ci] !== ")") ci++;
+          } else {
+            ci++;
+          }
+        }
       }
       flushSeg();
     });
