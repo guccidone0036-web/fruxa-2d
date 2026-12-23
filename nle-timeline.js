@@ -93,7 +93,15 @@ window.FRUXA_NLE = {
         totalSec: this.totalSec,
         curSec: this.curSec,
         thumb,
+        audioTracks: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.tracks.map(t => ({ name:t.name, dataUrl:t.dataUrl || "" })) : [],
+        audioActiveIndex: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.tracks.findIndex(t => t.url === (FRUXA_2D_AUDIO.au && (FRUXA_2D_AUDIO.au.currentSrc || FRUXA_2D_AUDIO.au.src))) : -1,
+        audioVol: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.vol : 1,
+        audioPitch: window.FRUXA_2D_AUDIO ? FRUXA_2D_AUDIO.pitch : 1,
         tracks: this.tracks.map(t => ({
+          ...Object.fromEntries(Object.entries(t).filter(([key, value]) =>
+            key !== "item" && !key.startsWith("_") &&
+            (value === null || ["string", "number", "boolean", "object"].includes(typeof value))
+          ).map(([key, value]) => [key, value])),
           id: t.id, type: t.type, label: t.label, start: t.start, dur: t.dur,
           x: t.x, y: t.y, scale: t.scale, rot: t.rot, flipX: t.flipX || 1,
           chroma: t.chroma || "none", blend: t.blend || "source-over",
@@ -160,6 +168,21 @@ window.FRUXA_NLE = {
       return { ...t, item };
     }));
     this.selIdx = -1;
+    if (window.FRUXA_2D_AUDIO && Array.isArray(d.audioTracks)) {
+      const audio = FRUXA_2D_AUDIO;
+      if (audio.au) { try { audio.au.pause(); } catch (e) {} audio.au = null; }
+      audio.tracks = d.audioTracks.filter(t => t && t.dataUrl).map(t => {
+        const parts = t.dataUrl.split(",");
+        const mime = (parts[0].match(/data:([^;]+)/) || [,"audio/mpeg"])[1];
+        const raw = atob(parts[1] || ""), bytes = new Uint8Array(raw.length);
+        for (let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
+        return { name:t.name || "Audio", url:URL.createObjectURL(new Blob([bytes], {type:mime})), dataUrl:t.dataUrl };
+      });
+      audio.vol = Number(d.audioVol) || 1;
+      audio.pitch = Number(d.audioPitch) || 1;
+      if (d.audioActiveIndex >= 0 && audio.tracks[d.audioActiveIndex]) audio.useTrack(d.audioActiveIndex);
+      audio.renderList();
+    }
     this.curSec = Math.max(0, Math.min(this.totalSec || d.totalSec || 12, Number(d.curSec) || 0));
     this.syncTimelineEnd();
     this.renderTracks();
@@ -1168,10 +1191,11 @@ window.FRUXA_NLE = {
     const rect = liveEl.getBoundingClientRect();
     const edge = Math.min(38, Math.max(22, rect.width * 0.16));
     const localX = e.clientX - rect.left;
-    const mode = localX <= edge ? "left" : (localX >= rect.width - edge ? "right" : "move");
+    // Only the final/right edge trims duration; the beginning always moves the layer.
+    const mode = localX >= rect.width - edge ? "right" : "move";
     const scrollBox = document.getElementById("nleTracks");
     const touchLongMove = e.pointerType === "touch" && mode === "move";
-    const drag = this._clipPointer = { index, mode: touchLongMove ? "pending" : mode, pointerId: e.pointerId, startX: e.clientX, lastX: e.clientX,
+    const drag = this._clipPointer = { index, mode: touchLongMove ? "pending" : mode, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, lastX: e.clientX,
       originalStart: t.start || 0, originalDur: t.dur || 0,
       startScroll: scrollBox ? scrollBox.scrollLeft : 0, autoScrollFrame: 0, pendingLongPress: touchLongMove };
     if (liveEl.setPointerCapture) liveEl.setPointerCapture(e.pointerId);
@@ -1198,7 +1222,7 @@ window.FRUXA_NLE = {
     const t = this.tracks[d.index];
     if (!t) return;
     if (d.pendingLongPress) {
-      if (Math.hypot(e.clientX - d.startX, e.clientY - (d.startY ?? e.clientY)) > 12) {
+      if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 12) {
         clearTimeout(d.longPressTimer);
         d.pendingLongPress = false;
         this._clipPointer = null;
@@ -1370,7 +1394,6 @@ window.FRUXA_NLE = {
       html += `<div style="height:26px;position:relative;margin-bottom:5px">${kDots}
               <div class="clip-bar" data-layer-index="${i}" onpointerdown="FRUXA_NLE.clipPointerDown(event,${i})" onpointermove="FRUXA_NLE.clipPointerMove(event)" onpointerup="FRUXA_NLE.clipPointerUp(event)" onpointercancel="FRUXA_NLE.clipPointerUp(event)" style="position:absolute;left:${left}px;width:${width}px;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 12px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:grab;z-index:2;box-sizing:border-box;touch-action:none;user-select:none">
           ${layerPreview ? `<span aria-hidden="true" style="position:absolute;left:30px;right:30px;top:2px;bottom:2px;background-image:url('${layerPreview}');background-repeat:repeat-x;background-size:54px 100%;background-position:left center;opacity:.95;pointer-events:none;border-radius:4px"></span>` : ""}
-          <span style="position:absolute;left:0;top:0;bottom:0;width:36px;background:rgba(255,255,255,.30);border-right:3px solid rgba(255,255,255,.8);cursor:ew-resize;z-index:3;touch-action:none"></span>
           <span style="display:block;padding:0 22px 0 ${layerPreview ? "58px" : "22px"};overflow:hidden;text-overflow:ellipsis;position:relative;z-index:1;text-shadow:0 1px 2px #000">${t.label}</span>
           <span style="position:absolute;right:0;top:0;bottom:0;width:36px;background:rgba(255,255,255,.30);border-left:3px solid rgba(255,255,255,.8);cursor:ew-resize;z-index:3;touch-action:none"></span>
         </div>
