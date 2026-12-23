@@ -37,17 +37,17 @@ window.FRUXA_FLA_PARSER = {
       if (entry.method === 8) {
         if (!window.DecompressionStream) throw new Error("Is browser mein FLA ZIP decompression supported nahi hai.");
         const ds = new DecompressionStream("deflate-raw");
-        const writer = ds.writable.getWriter();
-        await writer.write(entry.bytes);
-        await writer.close();
-        rawBytes = new Uint8Array(await new Response(ds.readable).arrayBuffer());
+        // Consume the readable side while streaming input; awaiting writer.close()
+        // before reading can stall indefinitely on browser stream backpressure.
+        const stream = new Blob([entry.bytes]).stream().pipeThrough(ds);
+        rawBytes = new Uint8Array(await new Response(stream).arrayBuffer());
       } else if (entry.method !== 0) {
         throw new Error("FLA mein unsupported ZIP compression method: " + entry.method);
       }
       out[entry.name] = /\.xml$/i.test(entry.name) ? dec.decode(rawBytes) : rawBytes;
     };
     let done = 0;
-    const batchSize = 8;
+    const batchSize = 32;
     for (let start = 0; start < entries.length; start += batchSize) {
       const batch = entries.slice(start, start + batchSize);
       await Promise.all(batch.map(decodeEntry));
