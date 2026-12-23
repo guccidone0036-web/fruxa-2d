@@ -1093,9 +1093,10 @@ window.FRUXA_NLE = {
     const edge = Math.min(34, Math.max(18, rect.width * 0.16));
     const localX = e.clientX - rect.left;
     const mode = localX <= edge ? "left" : (localX >= rect.width - edge ? "right" : "move");
+    const scrollBox = document.getElementById("nleTracks");
     this._clipPointer = { index, mode, pointerId: e.pointerId, startX: e.clientX,
       originalStart: t.start || 0, originalDur: t.dur || 0,
-      trackWidth: document.querySelector("#nleTracks .nle-timeline-inner").getBoundingClientRect().width };
+      startScroll: scrollBox ? scrollBox.scrollLeft : 0 };
     if (liveEl.setPointerCapture) liveEl.setPointerCapture(e.pointerId);
     liveEl.style.touchAction = "none";
   },
@@ -1105,7 +1106,16 @@ window.FRUXA_NLE = {
     e.preventDefault(); e.stopPropagation();
     const t = this.tracks[d.index];
     if (!t) return;
-    const delta = (e.clientX - d.startX) / 70;
+    // Auto-scroll the Layers viewport while dragging toward either edge.
+    const scrollBox = document.getElementById("nleTracks");
+    if (scrollBox) {
+      const vr = scrollBox.getBoundingClientRect();
+      const edgeZone = 54;
+      if (e.clientX > vr.right - edgeZone) scrollBox.scrollLeft += Math.min(24, 6 + (e.clientX - (vr.right - edgeZone)) * 0.45);
+      else if (e.clientX < vr.left + edgeZone) scrollBox.scrollLeft = Math.max(0, scrollBox.scrollLeft - Math.min(24, 6 + ((vr.left + edgeZone) - e.clientX) * 0.45));
+    }
+    const scrollDelta = scrollBox ? scrollBox.scrollLeft - (d.startScroll || 0) : 0;
+    const delta = (e.clientX - d.startX + scrollDelta) / 70;
     const minDur = 0.1;
     if (d.mode === "move") t.start = Math.max(0, d.originalStart + delta);
     else if (d.mode === "left") {
