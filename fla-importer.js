@@ -7,7 +7,7 @@ window.FRUXA_FLA = {
   resolveSym: function (ref, rawXmlMap, symCache, symIndex) {
     if (!ref) return null;
     if (symCache[ref]) return symCache[ref];
-    const cleanRef = String(ref).replace(/^\/+/, "").replace(/\\.xml$/i, "");
+    const cleanRef = String(ref).replace(/\\/g, "/").replace(/^\/+/, "").replace(/\.xml$/i, "");
     const baseRef = cleanRef.split("/").pop();
     const candidates = [cleanRef, cleanRef.toLowerCase(), baseRef, baseRef.toLowerCase()];
     let key = null;
@@ -117,7 +117,16 @@ window.FRUXA_FLA = {
       } else {
         const sym = this.resolveSym(ins.ref, rawXmlMap, symCache, symIndex);
         if (sym) {
-          const childF = ins.loop === "single frame" ? ins.firstF : (ins.firstF + (localF - curF.s));
+          const frameOffset = Math.max(0, localF - curF.s);
+          const rawChildF = ins.firstF + frameOffset;
+          const loopMode = String(ins.loop || "loop").toLowerCase();
+          let childF = rawChildF;
+          if (loopMode === "single frame") childF = ins.firstF;
+          else if (loopMode === "play once" || loopMode === "play once (stop at last frame)") {
+            childF = Math.min(Math.max(0, sym.maxF - 1), rawChildF);
+          } else if (sym.maxF > 0) {
+            childF = rawChildF % sym.maxF;
+          }
           if (this.renderTimelineAt(sym, Math.max(0, childF), rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth + 1)) drew = true;
         }
       }
@@ -131,7 +140,7 @@ window.FRUXA_FLA = {
   },
 
   renderTimelineAt: function (tlObj, localF, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth) {
-    if (!tlObj || depth > 14) return false;
+    if (!tlObj || depth > 64) return false;
     const fIdx = localF % Math.max(1, tlObj.maxF);
     let drew = false;
 
