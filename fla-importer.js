@@ -154,6 +154,37 @@ window.FRUXA_FLA = {
     return { ox: -(sw / 2), oy: -(sh / 2), sc: 650 / Math.max(sw, sh) };
   },
 
+  drawLiveFrame: function (player, targetCtx, localF, iw, ih, mainTl, rawXmlMap, symCache, symIndex, bitmapsMap, box) {
+    const canvas = player._renderCanvas || (player._renderCanvas = document.createElement("canvas"));
+    if (canvas.width !== 650) canvas.width = 650;
+    if (canvas.height !== 650) canvas.height = 650;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const candidates = player._renderSource !== undefined
+      ? [player._renderSource]
+      : ["__main__", ...Object.keys(rawXmlMap)];
+    let visible = false;
+    for (const key of candidates) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, 650, 650);
+      ctx.save();
+      ctx.scale(box.sc, box.sc);
+      ctx.translate(box.ox, box.oy);
+      const timeline = key === "__main__" ? mainTl : this.resolveSym(key, rawXmlMap, symCache, symIndex);
+      const drew = timeline ? this.renderTimelineAt(timeline, localF, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, 0) : false;
+      ctx.restore();
+      if (!drew) continue;
+      const pixels = ctx.getImageData(0, 0, 650, 650).data;
+      for (let p = 3; p < pixels.length; p += 16) {
+        if (pixels[p] > 0) { visible = true; break; }
+      }
+      if (visible) {
+        if (player._renderSource === undefined) player._renderSource = key;
+        break;
+      }
+    }
+    if (visible) targetCtx.drawImage(canvas, -iw / 2, -ih / 2, iw, ih);
+  },
+
   setLoaderUi: function (pct, txt, showPreview) {
     const tab = document.getElementById("flaStudioTab");
     if (tab) tab.style.display = "grid";
@@ -192,11 +223,7 @@ window.FRUXA_FLA = {
     const box = this.computeAutoBox(mainTl);
     const livePlayer = { isLiveFla: true, maxF: animLen, persistData: data,
       drawAt: (c, localF, iw, ih) => {
-        c.save(); const k = (iw / 650) * box.sc; c.scale(k, k); c.translate(box.ox, box.oy);
-        let drew = mainTl ? this.renderTimelineAt(mainTl, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0) : false;
-        if (!drew && firstSymKey) { const fs = this.resolveSym(firstSymKey, rawXmlMap, symCache, symIndex); if (fs) drew = this.renderTimelineAt(fs, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0); }
-        if (!drew && rawImgs.length) { const im = rawImgs[Math.floor(localF / 3) % rawImgs.length]; if (im && im.complete && im.naturalWidth) c.drawImage(im, -300, -300, 600, 600); }
-        c.restore();
+        this.drawLiveFrame(livePlayer, c, localF, iw, ih, mainTl, rawXmlMap, symCache, symIndex, bitmapsMap, box);
       }
     };
     const thumb = new Image(); thumb.src = data.thumbSrc || "";
@@ -286,11 +313,7 @@ window.FRUXA_FLA = {
         const livePlayer = {
           isLiveFla: true, maxF: animLen, persistData,
           drawAt: (c, localF, iw, ih) => {
-            c.save(); const k = (iw / 650) * box.sc; c.scale(k, k); c.translate(box.ox, box.oy);
-            let drew = mainTl ? this.renderTimelineAt(mainTl, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0) : false;
-            if (!drew && firstSymKey) { const fs = this.resolveSym(firstSymKey, rawXmlMap, symCache, symIndex); if (fs) drew = this.renderTimelineAt(fs, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0); }
-            if (!drew && rawImgs.length) { const im = rawImgs[Math.floor(localF / 3) % rawImgs.length]; if (im && im.complete && im.naturalWidth > 0) c.drawImage(im, -300, -300, 600, 600); }
-            c.restore();
+            this.drawLiveFrame(livePlayer, c, localF, iw, ih, mainTl, rawXmlMap, symCache, symIndex, bitmapsMap, box);
           }
         };
 
