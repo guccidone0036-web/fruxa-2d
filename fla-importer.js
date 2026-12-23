@@ -115,7 +115,7 @@ window.FRUXA_FLA = {
     const rawXmlMap = data.rawXmlMap || {}, symIndex = data.symIndex || {}, symCache = {}, bitmapsMap = {}, rawImgs = [];
     await Promise.all(Object.keys(data.bitmaps || {}).map(async path => {
       const im = new Image(), bytes = new Uint8Array(data.bitmaps[path]);
-      const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : (/\.bmp$/i.test(path) ? "image/bmp" : (/\.gif$/i.test(path) ? "image/gif" : (/\.svg$/i.test(path) ? "image/svg+xml" : "image/jpeg"))));
+      const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : (/\.gif$/i.test(path) ? "image/gif" : (/\.svg$/i.test(path) ? "image/svg+xml" : "image/jpeg")));
       const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
       im.src = url;
       await new Promise(resolve => { if (im.complete && im.naturalWidth) resolve(); else { im.onload = resolve; im.onerror = resolve; } });
@@ -155,7 +155,7 @@ window.FRUXA_FLA = {
     if (!files.length) return;
     cancelAnimationFrame(this.prevRaf);
     this.pendingChar = null;
-    this.setLoaderUi(15, "200x Fast FLA starting...", false);
+    this.setLoaderUi(15, "150x Fast Native Import starting...", false);
 
     for (const file of files) {
       try {
@@ -174,13 +174,13 @@ window.FRUXA_FLA = {
           const val = rawMap[path];
           if (/DOMDocument\.xml$/i.test(path)) {
             domXml = val;
-          } else if (/(?:LIBRARY|bin)\/.*\.xml$/i.test(path)) {
+          } else if (/LIBRARY\/.*\.xml$/i.test(path)) {
             const symName = path.replace(/^.*LIBRARY\//i, "").replace(/\.xml$/i, "");
             rawXmlMap[symName] = val;
             symIndex[symName] = symName;
             symIndex[symName.toLowerCase()] = symName;
           } else if (val instanceof Uint8Array) {
-            const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : (/\.bmp$/i.test(path) ? "image/bmp" : (/\.gif$/i.test(path) ? "image/gif" : (/\.svg$/i.test(path) ? "image/svg+xml" : "image/jpeg"))));
+            const mime = /\.png$/i.test(path) ? "image/png" : (/\.webp$/i.test(path) ? "image/webp" : (/\.gif$/i.test(path) ? "image/gif" : (/\.svg$/i.test(path) ? "image/svg+xml" : "image/jpeg")));
             const im = new Image();
             im.src = URL.createObjectURL(new Blob(new Array(val), { type: mime }));
             const shortName = path.split("/").pop();
@@ -219,7 +219,7 @@ window.FRUXA_FLA = {
 
         const persistData = {
           name: cleanName, domXml, rawXmlMap, symIndex, animLen, thumbSrc: thumbImg.src,
-          bitmaps: Object.fromEntries(Object.entries(rawMap).filter(([path,val]) => val instanceof Uint8Array && /\.(png|jpg|jpeg|webp|bmp|tif|tiff|gif|svg)$/i.test(path)).map(([path,val]) => [path, Array.from(val)]))
+          bitmaps: Object.fromEntries(Object.entries(rawMap).filter(([path,val]) => val instanceof Uint8Array && /\.(png|jpg|jpeg|webp|gif|svg)$/i.test(path)).map(([path,val]) => [path, Array.from(val)]))
         };
         const livePlayer = {
           isLiveFla: true, maxF: animLen, persistData,
