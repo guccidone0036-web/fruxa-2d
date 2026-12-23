@@ -914,7 +914,7 @@ window.FRUXA_NLE = {
           try { au.currentTime = 0; const pp = au.play(); if (pp && pp.catch) pp.catch(() => {}); } catch (e) {}
         }
       }
-      if (now - this._lastPlaybackPaint >= 33) {
+      if (now - this._lastPlaybackPaint >= 16) {
         this._lastPlaybackPaint = now;
         const lbl = document.getElementById("timeLbl");
         if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
@@ -1016,9 +1016,22 @@ window.FRUXA_NLE = {
     }
   },
   cacheSource: function (t, src, w, h) {
+    if (!src || !w || !h) return;
+    const isVideo = src.tagName === "VIDEO";
+    const now = performance.now();
+    if (t._lastCacheSource === src && t._lastCacheW === w && t._lastCacheH === h) {
+      if (!isVideo || now - (t._lastCacheAt || 0) < 250) return;
+    }
     if (!t.lastCvs) t.lastCvs = document.createElement("canvas");
-    t.lastCvs.width = w; t.lastCvs.height = h;
-    t.lastCvs.getContext("2d").drawImage(src, 0, 0, w, h);
+    if (t.lastCvs.width !== w) t.lastCvs.width = w;
+    if (t.lastCvs.height !== h) t.lastCvs.height = h;
+    const cacheCtx = t.lastCvs.getContext("2d");
+    if (!cacheCtx) return;
+    cacheCtx.drawImage(src, 0, 0, w, h);
+    t._lastCacheSource = src;
+    t._lastCacheW = w;
+    t._lastCacheH = h;
+    t._lastCacheAt = now;
   },
   drawStageTo: function (c, w, h, sec) {
     c.save();
