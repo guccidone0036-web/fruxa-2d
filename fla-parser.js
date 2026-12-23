@@ -122,41 +122,27 @@ window.FRUXA_FLA_PARSER = {
     if (sc) {
       const col = (sc.getAttribute("color") || "#000000").toUpperCase();
       const al = sc.getAttribute("alpha");
-      if (al !== null && +al <= 0.02) return "rgba(0,0,0,0)";
-      if (al !== null && +al < 1) return this.hexToRgba(col, +al);
+      if (al !== null && +al <= 0.001) return "rgba(0,0,0,0)";
+      if (al !== null && +al < 1) return this.hexToRgba(col, Math.max(0, Math.min(1, +al)));
       return col;
     }
     const lg = fs.querySelector("LinearGradient, RadialGradient");
     if (lg) {
       const entries = Array.from(lg.querySelectorAll("GradientEntry"));
       if (!entries.length) return "rgba(0,0,0,0)";
-      const parsed = entries.map(ge => {
-        const hex = (ge.getAttribute("color") || "#BE7A55").replace("#", "");
+      const stops = entries.map((ge, i) => {
+        const color = (ge.getAttribute("color") || "#000000").toUpperCase();
         const alpha = ge.getAttribute("alpha") !== null ? Math.max(0, Math.min(1, +ge.getAttribute("alpha"))) : 1;
-        return {
-          r: parseInt(hex.slice(0, 2), 16) || 0,
-          g: parseInt(hex.slice(2, 4), 16) || 0,
-          b: parseInt(hex.slice(4, 6), 16) || 0,
-          alpha,
-          ratio: ge.getAttribute("ratio") !== null ? Math.max(0, Math.min(1, +ge.getAttribute("ratio") / 255)) : null
-        };
-      });
-      if (!parsed.length || parsed.every(v => v.alpha <= 0.001)) return "rgba(0,0,0,0)";
-      let rr = 0, gg = 0, bb = 0, aa = 0, total = 0;
-      parsed.forEach((v, i) => {
-        const prev = i ? parsed[i - 1].ratio : 0;
-        const next = i < parsed.length - 1 ? parsed[i + 1].ratio : 1;
-        const pos = v.ratio === null ? (parsed.length === 1 ? 0.5 : i / (parsed.length - 1)) : v.ratio;
-        const prevPos = prev === null ? (i ? (i - 1) / (parsed.length - 1) : 0) : prev;
-        const nextPos = next === null ? (i < parsed.length - 1 ? (i + 1) / (parsed.length - 1) : 1) : next;
-        const weight = Math.max(0.001, (Math.max(0, pos - prevPos) + Math.max(0, nextPos - pos)) / 2);
-        rr += v.r * weight; gg += v.g * weight; bb += v.b * weight;
-        aa += v.alpha * weight; total += weight;
-      });
-      if (!total) return "rgba(0,0,0,0)";
-      const color = [rr, gg, bb].map(v => Math.round(v / total).toString(16).padStart(2, "0")).join("").toUpperCase();
-      const alpha = Math.max(0, Math.min(1, aa / total));
-      return alpha >= 0.999 ? "#" + color : this.hexToRgba("#" + color, alpha);
+        const offset = ge.getAttribute("ratio") !== null ? Math.max(0, Math.min(1, +ge.getAttribute("ratio") / 255)) : (entries.length === 1 ? 0 : i / (entries.length - 1));
+        return { offset, color: alpha < 1 ? this.hexToRgba(color, alpha) : color };
+      }).sort((a, b) => a.offset - b.offset);
+      const gm = lg.querySelector(":scope > matrix > Matrix, :scope > Matrix");
+      const matrix = gm ? [
+        +(gm.getAttribute("a") || 1), +(gm.getAttribute("b") || 0),
+        +(gm.getAttribute("c") || 0), +(gm.getAttribute("d") || 1),
+        +(gm.getAttribute("tx") || 0), +(gm.getAttribute("ty") || 0)
+      ] : [1, 0, 0, 1, 0, 0];
+      return { type: "gradient", kind: lg.tagName === "RadialGradient" ? "radial" : "linear", stops, matrix };
     }
     return "rgba(0,0,0,0)";
   },
