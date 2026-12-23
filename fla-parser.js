@@ -1,5 +1,5 @@
 window.FRUXA_FLA_PARSER = {
-  readZipFast: async function (file) {
+  readZipFast: async function (file, onProgress) {
     const buf = await file.arrayBuffer();
     const u8 = new Uint8Array(buf);
     const dv = new DataView(buf);
@@ -12,9 +12,9 @@ window.FRUXA_FLA_PARSER = {
     let ptr = dv.getUint32(eocd + 16, true);
     const dec = new TextDecoder("utf-8");
     const out = {};
-
+    const entries = [];
     for (let k = 0; k < total && ptr < eocd; k++) {
-      if (dv.getUint32(ptr, true) !== 0x02014b50) break;
+      if (ptr + 46 > u8.length || dv.getUint32(ptr, true) !== 0x02014b50) break;
       const method = dv.getUint16(ptr + 10, true);
       const compSz = dv.getUint32(ptr + 20, true);
       const nameLen = dv.getUint16(ptr + 28, true);
@@ -23,27 +23,39 @@ window.FRUXA_FLA_PARSER = {
       const locOff = dv.getUint32(ptr + 42, true);
       const name = dec.decode(u8.subarray(ptr + 46, ptr + 46 + nameLen));
       ptr += 46 + nameLen + extraLen + commLen;
-
       if (name.endsWith("/") || /^bin\//i.test(name)) continue;
-      if (!/(DOMDocument\.xml$|LIBRARY\/.*\.xml$|\.(png|jpg|jpeg|webp|gif|svg)$)/i.test(name)) continue;
-
+      if (!/(DOMDocument\.xml$|LIBRARY\/.*\.xml$|\.(png|jpg|jpeg|webp|gif|svg))$/i.test(name)) continue;
+      if (locOff + 30 > u8.length) continue;
       const lNameLen = dv.getUint16(locOff + 26, true);
       const lExtraLen = dv.getUint16(locOff + 28, true);
       const dataStart = locOff + 30 + lNameLen + lExtraLen;
-      const compSlice = u8.subarray(dataStart, dataStart + compSz);
-
-      let rawBytes = compSlice;
-      if (method === 8) {
+      if (dataStart + compSz > u8.length) continue;
+      entries.push({ name, method, bytes: u8.subarray(dataStart, dataStart + compSz) });
+    }
+    const decodeEntry = async entry => {
+      let rawBytes = entry.bytes;
+      if (entry.method === 8) {
         if (!window.DecompressionStream) throw new Error("Is browser mein FLA ZIP decompression supported nahi hai.");
         const ds = new DecompressionStream("deflate-raw");
-        const w = ds.writable.getWriter();
-        await w.write(compSlice); await w.close();
+        const writer = ds.writable.getWriter();
+        await writer.write(entry.bytes);
+        await writer.close();
         rawBytes = new Uint8Array(await new Response(ds.readable).arrayBuffer());
-      } else if (method !== 0) {
-        throw new Error("FLA mein unsupported ZIP compression method: " + method);
+      } else if (entry.method !== 0) {
+        throw new Error("FLA mein unsupported ZIP compression method: " + entry.method);
       }
-      out[name] = /\.xml$/i.test(name) ? dec.decode(rawBytes) : rawBytes;
+      out[entry.name] = /\.xml$/i.test(entry.name) ? dec.decode(rawBytes) : rawBytes;
+    };
+    let done = 0;
+    const batchSize = 8;
+    for (let start = 0; start < entries.length; start += batchSize) {
+      const batch = entries.slice(start, start + batchSize);
+      await Promise.all(batch.map(decodeEntry));
+      done += batch.length;
+      if (onProgress) onProgress(entries.length ? done / entries.length : 1, done, entries.length);
+      await new Promise(resolve => setTimeout(resolve, 0));
     }
+    if (onProgress) onProgress(1, entries.length, entries.length);
     return out;
   },
 
