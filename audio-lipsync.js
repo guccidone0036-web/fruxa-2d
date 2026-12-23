@@ -18,11 +18,11 @@ window.FRUXA_2D_AUDIO = {
           if (!zip.files[p].dir && /\.(mp3|wav|ogg|m4a)$/i.test(p)) {
             const blob = await zip.files[p].async("blob");
             const dataUrl = await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || "")); reader.onerror = () => resolve(""); reader.readAsDataURL(blob); });
-            this.tracks.push({ name: p.split("/").pop(), url: URL.createObjectURL(blob), dataUrl });
+            this.tracks.push({ name: p.split("/").pop(), url: URL.createObjectURL(blob), blob, dataUrl });
           }
         }
       } else {
-        this.tracks.push({ name: f.name, url: URL.createObjectURL(f), dataUrl: fileDataUrl });
+        this.tracks.push({ name: f.name, url: URL.createObjectURL(f), blob: f, dataUrl: fileDataUrl });
       }
     }
     inp.value = "";
@@ -46,6 +46,20 @@ window.FRUXA_2D_AUDIO = {
     const st = document.getElementById("audioStat");
     if (st) st.textContent = `🎵 Active: ${tr.name}`;
     if (window.FRUXA_NLE) FRUXA_NLE.renderTracks();
+  },
+  toggleTimelineSelect: function () {
+    this._timelineSelected = !this._timelineSelected;
+    if (window.FRUXA_NLE) {
+      if (this._timelineSelected) {
+        FRUXA_NLE.selIdx = -1;
+        FRUXA_NLE.closeAllPanels();
+        const ctx = document.getElementById("selCtxBar");
+        if (ctx) ctx.style.display = "none";
+        const idle = document.getElementById("idleCamRow");
+        if (idle) idle.style.display = "flex";
+      }
+      FRUXA_NLE.renderTracks();
+    }
   },
   setVol: function (v) {
     this.vol = +v;
