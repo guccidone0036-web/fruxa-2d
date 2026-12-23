@@ -155,34 +155,25 @@ window.FRUXA_FLA = {
   },
 
   drawLiveFrame: function (player, targetCtx, localF, iw, ih, mainTl, rawXmlMap, symCache, symIndex, bitmapsMap, box) {
-    const canvas = player._renderCanvas || (player._renderCanvas = document.createElement("canvas"));
-    if (canvas.width !== 650) canvas.width = 650;
-    if (canvas.height !== 650) canvas.height = 650;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    const candidates = player._renderSource !== undefined
-      ? [player._renderSource]
-      : ["__main__", ...Object.keys(rawXmlMap)];
-    let visible = false;
-    for (const key of candidates) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, 650, 650);
-      ctx.save();
-      ctx.scale(box.sc, box.sc);
-      ctx.translate(box.ox, box.oy);
-      const timeline = key === "__main__" ? mainTl : this.resolveSym(key, rawXmlMap, symCache, symIndex);
-      const drew = timeline ? this.renderTimelineAt(timeline, localF, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, 0) : false;
-      ctx.restore();
-      if (!drew) continue;
-      const pixels = ctx.getImageData(0, 0, 650, 650).data;
-      for (let p = 3; p < pixels.length; p += 16) {
-        if (pixels[p] > 0) { visible = true; break; }
-      }
-      if (visible) {
-        if (player._renderSource === undefined) player._renderSource = key;
-        break;
+    // Draw directly into the Canva render context, matching the original
+    // live-FLA path. Avoid an intermediate canvas that can shift/clip the stage.
+    targetCtx.save();
+    const k = (iw / 650) * box.sc;
+    targetCtx.scale(k, k);
+    targetCtx.translate(box.ox, box.oy);
+    let drew = mainTl
+      ? this.renderTimelineAt(mainTl, localF, rawXmlMap, symCache, symIndex, bitmapsMap, targetCtx, 0)
+      : false;
+    if (!drew) {
+      const firstSymKey = Object.keys(rawXmlMap)[0] || "";
+      if (firstSymKey) {
+        const firstSym = this.resolveSym(firstSymKey, rawXmlMap, symCache, symIndex);
+        if (firstSym) {
+          drew = this.renderTimelineAt(firstSym, localF, rawXmlMap, symCache, symIndex, bitmapsMap, targetCtx, 0);
+        }
       }
     }
-    if (visible) targetCtx.drawImage(canvas, -iw / 2, -ih / 2, iw, ih);
+    targetCtx.restore();
   },
 
   setLoaderUi: function (pct, txt, showPreview) {
