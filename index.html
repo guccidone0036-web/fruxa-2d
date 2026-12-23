@@ -193,11 +193,11 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
       <button class="btn btn-purp" style="padding:6px 12px;font-size:11px;min-height:30px;min-width:82px;justify-content:center" onclick="FRUXA_NLE.addCameraShot()">📷 Camera</button>
     </div>
   </div>
-  <div style="display:flex;gap:4px;align-items:center">
-    <span style="font-size:10px;color:#94a3b8;font-weight:700">Zoom:</span>
-    <input id="sizeSl" type="range" min="0.05" max="4" step="0.05" value="1" oninput="FRUXA_NLE.setProp('scale',this.value)" style="width:58px">
-    <button id="nleUndoBtn" class="btn" style="padding:6px 9px;font-size:11px;min-height:30px" onclick="FRUXA_NLE.undo()" title="Undo" disabled>↶ Undo</button>
-    <button id="nleRedoBtn" class="btn" style="padding:6px 9px;font-size:11px;min-height:30px" onclick="FRUXA_NLE.redo()" title="Redo" disabled>↷ Redo</button>
+  <div id="zoomUndoGroup" style="display:flex;flex:0 0 auto;flex-wrap:nowrap;gap:5px;align-items:center;justify-content:center;min-width:max-content;padding:2px 0">
+    <span style="font-size:10px;color:#94a3b8;font-weight:700;white-space:nowrap">Zoom:</span>
+    <input id="sizeSl" type="range" min="0.05" max="4" step="0.05" value="1" oninput="FRUXA_NLE.setProp('scale',this.value)" style="width:58px;flex:0 0 58px">
+    <button id="nleUndoBtn" class="btn" style="display:inline-flex!important;visibility:visible!important;flex:0 0 auto;padding:6px 8px;font-size:11px;min-height:30px;min-width:58px;justify-content:center;background:#164e63;border:1.5px solid #67e8f9;color:#ecfeff;opacity:1" onclick="FRUXA_NLE.undo()" title="Undo" disabled>↶ Undo</button>
+    <button id="nleRedoBtn" class="btn" style="display:inline-flex!important;visibility:visible!important;flex:0 0 auto;padding:6px 8px;font-size:11px;min-height:30px;min-width:58px;justify-content:center;background:#164e63;border:1.5px solid #67e8f9;color:#ecfeff;opacity:1" onclick="FRUXA_NLE.redo()" title="Redo" disabled>↷ Redo</button>
   </div>
 </div>
 <div class="layer-bar">
