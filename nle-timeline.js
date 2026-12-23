@@ -1249,6 +1249,8 @@ window.FRUXA_NLE = {
       const au = FRUXA_2D_AUDIO.au;
       const src = au.currentSrc || au.src || "";
       const peaks = FRUXA_2D_AUDIO._visualPeaks;
+      // Calculate width before building fallback waveform bars.
+      const audioWidth = Math.max(120, Math.ceil((isFinite(au.duration) && au.duration > 0 ? au.duration : this.totalSec) * pxPerSec));
       const ready = FRUXA_2D_AUDIO._visualPeaksSrc === src && Array.isArray(peaks) && peaks.length;
       const bars = ready
         ? peaks.map(v => {
@@ -1258,9 +1260,6 @@ window.FRUXA_NLE = {
         : Array.from({length:Math.max(180,Math.min(1600,Math.ceil(audioWidth/2)))},(_,i)=>`<i style="display:block;flex:1;min-width:1px;max-width:3px;height:${i%9===0?5:2}px;background:rgba(204,251,241,.25);border-radius:2px"></i>`).join("");
       const track = (FRUXA_2D_AUDIO.tracks || []).find(t => t.url === src || t.url === au.src || t.url === au.currentSrc);
       const name = track && track.name ? track.name : "Voice / Music";
-      // Audio layer must occupy its full real duration; timeline width is expanded
-      // from getActiveEnd(), so never clamp this clip to the old viewport width.
-      const audioWidth = Math.max(120, Math.ceil((isFinite(au.duration) && au.duration > 0 ? au.duration : this.totalSec) * pxPerSec));
       html += `<div style="height:50px;width:${audioWidth}px;margin-left:${offsetX}px;box-sizing:border-box;position:relative;background:linear-gradient(90deg,#0f9f91,#0d9488);border:1px solid #2dd4bf;border-radius:5px;margin-bottom:4px;padding:3px 7px;overflow:hidden">
         <div style="position:absolute;inset:0;display:flex;align-items:center;gap:1px;padding:3px 7px;pointer-events:none">${bars}</div>
         <span style="position:relative;z-index:1;font-size:9px;font-weight:800;color:#fff;text-shadow:0 1px 3px #3b0764;white-space:nowrap;overflow:hidden">${String(name).replace(/[&<>"]/g,"")}</span>
