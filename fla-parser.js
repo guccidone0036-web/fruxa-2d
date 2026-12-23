@@ -23,8 +23,8 @@ window.FRUXA_FLA_PARSER = {
       const locOff = dv.getUint32(ptr + 42, true);
       const name = dec.decode(u8.subarray(ptr + 46, ptr + 46 + nameLen));
       ptr += 46 + nameLen + extraLen + commLen;
-      if (name.endsWith("/") || /^bin\//i.test(name)) continue;
-      if (!/(DOMDocument\.xml$|LIBRARY\/.*\.xml$|\.(png|jpg|jpeg|webp|gif|svg))$/i.test(name)) continue;
+      if (name.endsWith("/")) continue;
+      if (!/(DOMDocument\.xml$|(?:LIBRARY|bin)\/.*\.xml$|\.(png|jpg|jpeg|webp|bmp|tif|tiff|gif|svg))$/i.test(name)) continue;
       if (locOff + 30 > u8.length) continue;
       const lNameLen = dv.getUint16(locOff + 26, true);
       const lExtraLen = dv.getUint16(locOff + 28, true);
@@ -47,7 +47,7 @@ window.FRUXA_FLA_PARSER = {
       out[entry.name] = /\.xml$/i.test(entry.name) ? dec.decode(rawBytes) : rawBytes;
     };
     let done = 0;
-    const batchSize = 32;
+    const batchSize = 200;
     for (let start = 0; start < entries.length; start += batchSize) {
       const batch = entries.slice(start, start + batchSize);
       await Promise.all(batch.map(decodeEntry));
@@ -220,7 +220,7 @@ window.FRUXA_FLA_PARSER = {
     // Join nearby endpoints so tiny export-rounding gaps do not leave holes in filled body shapes.
     // Join only genuinely matching endpoints. A 10px tolerance merged
     // nearby tiny details (eyes, fingers, ornaments) into unrelated paths.
-    const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= 0.35;
+    const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= 0.75;
     const reversed = seg => {
       const out = seg.slice().reverse().map(p => ({ x: p.x, y: p.y }));
       for (let i = 1; i < out.length; i++) {
@@ -294,8 +294,10 @@ window.FRUXA_FLA_PARSER = {
     Array.from(containerEl.children).forEach(ch => {
       const tag = ch.tagName;
       if (tag === "DOMGroup") {
+        // Preserve the group transform so connected body parts stay aligned.
+        const groupMat = this.mulMat(curMat, this.readElMat(ch));
         const members = ch.querySelector(":scope > members") || ch;
-        this.walkElements(members, fills, strokes, curMat, ops, insts);
+        this.walkElements(members, fills, strokes, groupMat, ops, insts);
       } else if (tag === "DOMShape") {
         const sMat = this.mulMat(curMat, this.readElMat(ch));
         const localFills = { ...fills };
@@ -325,8 +327,9 @@ window.FRUXA_FLA_PARSER = {
           loop: ch.getAttribute("loop") || "loop"
         });
       } else if (ch.children && ch.children.length) {
-        // Animate may wrap drawable elements in extra member/container nodes.
-        this.walkElements(ch, fills, strokes, curMat, ops, insts);
+        // Keep transforms on intermediate Animate member/container nodes.
+        const childMat = this.mulMat(curMat, this.readElMat(ch));
+        this.walkElements(ch, fills, strokes, childMat, ops, insts);
       }
     });
   },
