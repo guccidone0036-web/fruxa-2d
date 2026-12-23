@@ -23,10 +23,10 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
 .ctx-panel{display:none;background:#091128;border-bottom:1.5px solid #38bdf8;padding:7px 9px;font-size:11px}
 .nle-wrap{height:94px;background:#050817;overflow-x:scroll;overflow-y:auto;padding:4px 8px;border-bottom:1px solid #1e293b;touch-action:pan-x pan-y;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#38bdf8 #0f172a}.nle-wrap::-webkit-scrollbar{height:9px}.nle-wrap::-webkit-scrollbar-track{background:#0f172a}.nle-wrap::-webkit-scrollbar-thumb{background:#38bdf8;border-radius:8px}
 .drawer{flex:1;background:#060a1c;overflow-y:auto;padding:8px 10px}
-.neon-dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:6px 8px 8px;background:#03050f;border-top:1px solid #1e293b;flex-shrink:0}.nc-up{border:1.5px solid #fb923c;color:#ffedd5;box-shadow:0 0 12px rgba(249,115,22,.35)}
+.neon-dock{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:5px 6px 6px;background:#03050f;border-top:1px solid #1e293b;flex-shrink:0}.nc-up{border:1.5px solid #fb923c;color:#ffedd5;box-shadow:0 0 12px rgba(249,115,22,.35)}
 .ncard{border-radius:14px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;font-weight:700;cursor:pointer;background:#070b1e;transition:.2s}
-.neon-dock .ncard{padding:6px 3px;gap:2px;font-size:10.5px;border-radius:12px}
-.neon-dock .ncard svg{width:18px;height:18px}
+.neon-dock .ncard{padding:5px 2px;gap:2px;font-size:9px;border-radius:10px;min-width:0;min-height:48px;text-align:center;line-height:1.1}.neon-dock .ncard span{white-space:normal;overflow-wrap:anywhere}
+.neon-dock .ncard svg{width:17px;height:17px;flex-shrink:0}
 .ncard.act{transform:translateY(-2px)}
 .nc-mus{border:1.5px solid #c084fc;color:#f3e8ff;box-shadow:0 0 12px rgba(168,85,247,.35)}
 .nc-vid{border:1.5px solid #34d399;color:#d1fae5;box-shadow:0 0 12px rgba(16,185,129,.35)}
@@ -316,16 +316,11 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
   <div id="idleCamRow" style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:10px">
 
   </div>
-  <div id="buildAnimateRow" style="display:flex;justify-content:center;margin-top:10px">
-    <button class="btn btn-purp" style="width:100%;justify-content:center;padding:9px;font-size:12px" onclick="FRUXA_CHARACTER_STUDIO.open()">🧍 Build and Animate</button>
-  </div>
+
 
   <div style="display:flex;justify-content:center;gap:6px;margin-top:8px">
     <button id="txtEditBtn" class="btn btn-org" style="display:none" onclick="FRUXA_NLE.togglePanel('txtPanel')">Edit Text</button>
-    <button onclick="FRUXA_STORE.openStore()" style="width:100%;max-width:250px;border-radius:14px;padding:8px 12px;background:linear-gradient(135deg,#3b0764,#1e1b4b);border:1.5px solid #fde047;box-shadow:0 0 16px rgba(250,204,21,.35);color:#fde047;cursor:pointer;display:flex;flex-direction:column;align-items:center">
-      <span style="font-size:12.5px;font-weight:800">🛒 Store</span>
-      <span style="font-size:10px;color:#e0f2fe;font-weight:600">Premium Assets</span>
-    </button>
+
   </div>
 </div>
 <div class="neon-dock">
@@ -348,6 +343,14 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
   <div id="nb_fla" class="ncard nc-fla act" onclick="document.getElementById('dockFlaFile').click()">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
     <span>Fla file</span>
+  </div>
+  <div id="nb_build" class="ncard nc-fla" onclick="FRUXA_CHARACTER_STUDIO.open()" style="border-color:#818cf8;color:#e0e7ff;box-shadow:0 0 10px rgba(99,102,241,.28)">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="2.1"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/><path d="M19 8h3m-1.5-1.5v3"/></svg>
+    <span>Build & Animate</span>
+  </div>
+  <div id="nb_store" class="ncard nc-up" onclick="FRUXA_STORE.openStore()" style="border-color:#fde047;color:#fef3c7;box-shadow:0 0 10px rgba(250,204,21,.25)">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fde047" stroke-width="2.1"><path d="M3 9h18l-1.5 12h-15z"/><path d="M6 9l2-6h8l2 6"/><path d="M9 13v4m6-4v4"/></svg>
+    <span>Store</span>
   </div>
 </div>
 </div>
