@@ -159,7 +159,10 @@ window.FRUXA_FLA = {
 
     for (const file of files) {
       try {
-        const rawMap = await FRUXA_FLA_PARSER.readZipFast(file);
+        const rawMap = await FRUXA_FLA_PARSER.readZipFast(file, (ratio, done, total) => {
+          const pct = 15 + Math.round(ratio * 35);
+          this.setLoaderUi(pct, `Reading FLA assets... ${done}/${total}`, false);
+        });
         if (!rawMap) {
           this.setLoaderUi(100, "❌ Purana Binary .FLA format! Adobe Animate se CS6+ FLA/XFL save karein.", false);
           continue;
