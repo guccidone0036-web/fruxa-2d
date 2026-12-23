@@ -176,7 +176,7 @@ canvas#stage{width:100%;max-width:520px;aspect-ratio:16/9;background:#080d1e;bor
   </div>
 </div>
 <div class="stage-area">
-  <canvas id="stage" width="1280" height="720" onmousedown="FRUXA_NLE.stageDown(event)" onmousemove="FRUXA_NLE.stageMove(event)" onmouseup="FRUXA_NLE.stageUp()" ontouchstart="FRUXA_NLE.stageDown(event)" ontouchmove="FRUXA_NLE.stageMove(event)" ontouchend="FRUXA_NLE.stageUp()"></canvas>
+  <canvas id="stage" width="1280" height="720" onpointerdown="FRUXA_NLE.stageDown(event)" onpointermove="FRUXA_NLE.stageMove(event)" onpointerup="FRUXA_NLE.stageUp()" onpointercancel="FRUXA_NLE.stageUp()" style="touch-action:none"></canvas>
 </div>
 <div class="ctrl-bar">
   <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
