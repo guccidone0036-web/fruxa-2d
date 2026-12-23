@@ -792,6 +792,12 @@ window.FRUXA_NLE = {
     this.curSec = Math.max(0, Math.min(this.totalSec, +sec));
     const lbl = document.getElementById("timeLbl");
     if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
+    const timelineBox = document.getElementById("nleTracks");
+    if (timelineBox) {
+      this._timelineProgramScroll = true;
+      timelineBox.scrollLeft = this.curSec * 70;
+      requestAnimationFrame(() => { this._timelineProgramScroll = false; });
+    }
     if (!fastScrub && window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
       try { FRUXA_2D_AUDIO.au.currentTime = this.curSec; } catch (e) {}
     }
@@ -833,7 +839,7 @@ window.FRUXA_NLE = {
         const scrollBox = document.getElementById("nleTracks");
         if (scrollBox) {
           this._timelineProgramScroll = true;
-          scrollBox.scrollLeft = Math.max(0, this.curSec * 70 - scrollBox.clientWidth / 2);
+          scrollBox.scrollLeft = Math.max(0, this.curSec * 70);
           requestAnimationFrame(() => { this._timelineProgramScroll = false; });
         }
         this.tracks.forEach(t => {
@@ -1067,7 +1073,7 @@ window.FRUXA_NLE = {
   timelineScroll: function () {
     const box = document.getElementById("nleTracks");
     if (!box || this._timelineProgramScroll) return;
-    const sec = Math.max(0, Math.min(this.totalSec, (box.scrollLeft + box.clientWidth / 2) / 70));
+    const sec = Math.max(0, Math.min(this.totalSec, box.scrollLeft / 70));
     this.curSec = sec;
     const lbl = document.getElementById("timeLbl");
     if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
@@ -1157,13 +1163,13 @@ window.FRUXA_NLE = {
       if (neededEnd > this.totalSec) {
         this.totalSec = Math.ceil(neededEnd);
         const inner = document.querySelector("#nleTracks .nle-timeline-inner");
-        if (inner) { inner.style.width = (this.totalSec * 70) + "px"; inner.style.minWidth = inner.style.width; }
+        if (inner) { inner.style.width = (Math.round(scrollBox.clientWidth / 2) + this.totalSec * 70) + "px"; inner.style.minWidth = inner.style.width; }
         const lbl = document.getElementById("timeLbl");
         if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
       }
       const el = document.querySelector('.clip-bar[data-layer-index="' + d.index + '"]');
       if (el) {
-        el.style.left = (t.start * 70) + "px";
+        el.style.left = (Math.round(scrollBox.clientWidth / 2) + t.start * 70) + "px";
         el.style.width = Math.max(12, t.dur * 70) + "px";
       }
       d.autoScrollFrame = requestAnimationFrame(applyDragPosition);
@@ -1182,7 +1188,8 @@ window.FRUXA_NLE = {
     const box = document.getElementById("nleTracks");
     if (!box) return;
     const pxPerSec = 70;
-    const timelineWidth = Math.max(300, Math.max(0, box.clientWidth - 16), this.totalSec * pxPerSec);
+    const offsetX = Math.round(box.clientWidth / 2);
+    const timelineWidth = Math.max(300, Math.max(0, box.clientWidth - 16), this.totalSec * pxPerSec) + offsetX;
     const oldScroll = box.scrollLeft;
     let html = `<div class="nle-timeline-inner" style="position:relative;width:${timelineWidth}px;min-width:${timelineWidth}px;min-height:110px;padding:4px 0;box-sizing:border-box">
       <div id="nlePlayhead" style="position:sticky;left:50%;top:0;display:block;width:2.5px;height:110px;margin-left:-1px;margin-bottom:-110px;background:#ef4444;z-index:20;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
@@ -1202,7 +1209,7 @@ window.FRUXA_NLE = {
       // Audio layer must occupy its full real duration; timeline width is expanded
       // from getActiveEnd(), so never clamp this clip to the old viewport width.
       const audioWidth = Math.max(120, Math.ceil((isFinite(au.duration) && au.duration > 0 ? au.duration : this.totalSec) * pxPerSec));
-      html += `<div style="height:50px;width:${audioWidth}px;box-sizing:border-box;position:relative;background:linear-gradient(90deg,#0f9f91,#0d9488);border:1px solid #2dd4bf;border-radius:5px;margin-bottom:4px;padding:3px 7px;overflow:hidden">
+      html += `<div style="height:50px;width:${audioWidth}px;margin-left:${offsetX}px;box-sizing:border-box;position:relative;background:linear-gradient(90deg,#0f9f91,#0d9488);border:1px solid #2dd4bf;border-radius:5px;margin-bottom:4px;padding:3px 7px;overflow:hidden">
         <div style="position:absolute;inset:0;display:flex;align-items:center;gap:1px;padding:3px 7px;pointer-events:none">${bars}</div>
         <span style="position:relative;z-index:1;font-size:9px;font-weight:800;color:#fff;text-shadow:0 1px 3px #3b0764;white-space:nowrap;overflow:hidden">${String(name).replace(/[&<>"]/g,"")}</span>
       </div>`;
@@ -1235,7 +1242,7 @@ window.FRUXA_NLE = {
     }
     for (let i = this.tracks.length - 1; i >= 0; i--) {
       const t = this.tracks[i];
-      const left = t.start * pxPerSec;
+      const left = offsetX + t.start * pxPerSec;
       const width = Math.max(12, t.dur * pxPerSec);
       const bg = t.type === "cam" ? "linear-gradient(90deg,#d97706,#f59e0b)" : (t.type === "vid" ? "linear-gradient(90deg,#059669,#10b981)" : (t.type === "bg" ? "linear-gradient(90deg,#0f766e,#14b8a6)" : (t.type === "txt" ? "linear-gradient(90deg,#ca8a04,#eab308)" : "linear-gradient(90deg,#1d4ed8,#3b82f6)")));
       const bdr = i === this.selIdx ? "2.5px solid #fde047" : "1px solid rgba(255,255,255,.25)";
@@ -1319,6 +1326,6 @@ FRUXA_NLE.scrubEvent = function (e) {
   const r = inner.getBoundingClientRect();
   const clientX = e.touches ? e.touches[0].clientX : e.clientX;
   const pxPerSec = 70;
-  const sec = Math.max(0, Math.min(this.totalSec, (clientX - r.left) / pxPerSec));
+  const sec = Math.max(0, Math.min(this.totalSec, (box.scrollLeft + clientX - box.getBoundingClientRect().left - box.clientWidth / 2) / pxPerSec));
   this.seek(sec, true);
 };
