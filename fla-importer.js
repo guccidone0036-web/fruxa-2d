@@ -279,7 +279,7 @@ window.FRUXA_FLA = {
 
         const persistData = {
           name: cleanName, domXml, rawXmlMap, symIndex, animLen, thumbSrc: thumbImg.src,
-          bitmaps: Object.fromEntries(Object.entries(rawMap).filter(([path,val]) => val instanceof Uint8Array && /\.(png|jpg|jpeg|webp|gif|svg)$/i.test(path)).map(([path,val]) => [path, Array.from(val)]))
+          bitmaps: Object.fromEntries(Object.entries(rawMap).filter(([path,val]) => val instanceof Uint8Array && /\.(png|jpg|jpeg|webp|gif|svg|bmp|tif|tiff)$/i.test(path)).map(([path,val]) => [path, Array.from(val)]))
         };
         const livePlayer = {
           isLiveFla: true, maxF: animLen, persistData,
