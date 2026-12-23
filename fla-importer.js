@@ -302,11 +302,9 @@ window.FRUXA_FLA = {
 
         const thumbCvs = document.createElement("canvas"); thumbCvs.width = 140; thumbCvs.height = 140;
         const tcx = thumbCvs.getContext("2d"); tcx.translate(70, 70); tcx.scale(0.2 * box.sc, 0.2 * box.sc); tcx.translate(box.ox, box.oy);
-        if (mainTl) this.renderTimelineAt(mainTl, 0, rawXmlMap, symCache, symIndex, bitmapsMap, tcx, 0);
-        else if (firstSymKey) {
-          const fs = this.resolveSym(firstSymKey, rawXmlMap, symCache, symIndex);
-          if (fs) this.renderTimelineAt(fs, 0, rawXmlMap, symCache, symIndex, bitmapsMap, tcx, 0);
-        }
+        let thumbDrew = false;
+        try { thumbDrew = !!(mainTl && this.renderTimelineAt(mainTl, 0, rawXmlMap, symCache, symIndex, bitmapsMap, tcx, 0)); } catch (e) {}
+        if (!thumbDrew) this.renderAnySymbol(0, rawXmlMap, symCache, symIndex, bitmapsMap, tcx);
         const thumbImg = new Image(); thumbImg.src = thumbCvs.toDataURL();
 
         const persistData = {
