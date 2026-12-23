@@ -1075,7 +1075,7 @@ window.FRUXA_NLE = {
     const mode = localX <= edge ? "left" : (localX >= rect.width - edge ? "right" : "move");
     this._clipPointer = { index, mode, pointerId: e.pointerId, startX: e.clientX,
       originalStart: t.start || 0, originalDur: t.dur || 0,
-      trackWidth: document.getElementById("nleTracks").getBoundingClientRect().width };
+      trackWidth: document.querySelector("#nleTracks .nle-timeline-inner").getBoundingClientRect().width };
     if (liveEl.setPointerCapture) liveEl.setPointerCapture(e.pointerId);
     liveEl.style.touchAction = "none";
   },
@@ -1106,9 +1106,11 @@ window.FRUXA_NLE = {
   renderTracks: function () {
     const box = document.getElementById("nleTracks");
     if (!box) return;
-    const pct = (this.curSec / this.totalSec) * 100;
-    let html = `<div style="position:relative;min-height:110px;padding:4px 0">
-      <div id="nlePlayhead" style="position:absolute;top:0;bottom:0;left:${pct}%;width:2.5px;background:#ef4444;z-index:5;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
+    const pxPerSec = 70;
+    const timelineWidth = Math.max(300, Math.max(0, box.clientWidth - 16), this.totalSec * pxPerSec);
+    const playheadX = this.curSec * pxPerSec;
+    let html = `<div class="nle-timeline-inner" style="position:relative;width:${timelineWidth}px;min-width:${timelineWidth}px;min-height:110px;padding:4px 0;box-sizing:border-box">
+      <div id="nlePlayhead" style="position:absolute;top:0;bottom:0;left:${playheadX}px;width:2.5px;background:#ef4444;z-index:5;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
     if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
       const au = FRUXA_2D_AUDIO.au;
       const src = au.src || "";
@@ -1139,8 +1141,8 @@ window.FRUXA_NLE = {
     }
     for (let i = this.tracks.length - 1; i >= 0; i--) {
       const t = this.tracks[i];
-      const left = (t.start / this.totalSec) * 100;
-      const width = Math.max(12, (t.dur / this.totalSec) * 100);
+      const left = t.start * pxPerSec;
+      const width = Math.max(12, t.dur * pxPerSec);
       const bg = t.type === "cam" ? "linear-gradient(90deg,#d97706,#f59e0b)" : (t.type === "vid" ? "linear-gradient(90deg,#059669,#10b981)" : (t.type === "bg" ? "linear-gradient(90deg,#0f766e,#14b8a6)" : (t.type === "txt" ? "linear-gradient(90deg,#ca8a04,#eab308)" : "linear-gradient(90deg,#1d4ed8,#3b82f6)")));
       const bdr = i === this.selIdx ? "2.5px solid #fde047" : "1px solid rgba(255,255,255,.25)";
       const kDots = Object.keys(t.keyframes || {}).map(kf => {
@@ -1148,7 +1150,7 @@ window.FRUXA_NLE = {
         return `<span style="position:absolute;left:${kp}%;top:-6px;color:#ef4444;font-size:12px;z-index:4;pointer-events:none">◆</span>`;
       }).join("");
       html += `<div style="height:26px;position:relative;margin-bottom:5px">${kDots}
-              <div class="clip-bar" data-layer-index="${i}" onpointerdown="FRUXA_NLE.clipPointerDown(event,${i})" onpointermove="FRUXA_NLE.clipPointerMove(event)" onpointerup="FRUXA_NLE.clipPointerUp(event)" onpointercancel="FRUXA_NLE.clipPointerUp(event)" style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 12px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:grab;z-index:2;box-sizing:border-box;touch-action:none;user-select:none">
+              <div class="clip-bar" data-layer-index="${i}" onpointerdown="FRUXA_NLE.clipPointerDown(event,${i})" onpointermove="FRUXA_NLE.clipPointerMove(event)" onpointerup="FRUXA_NLE.clipPointerUp(event)" onpointercancel="FRUXA_NLE.clipPointerUp(event)" style="position:absolute;left:${left}px;width:${width}px;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 12px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:grab;z-index:2;box-sizing:border-box;touch-action:none;user-select:none">
           <span style="position:absolute;left:0;top:0;bottom:0;width:30px;background:rgba(255,255,255,.24);border-right:2px solid rgba(255,255,255,.65);cursor:ew-resize;z-index:3;touch-action:none"></span>
           <span style="display:block;padding:0 22px;overflow:hidden;text-overflow:ellipsis">${t.label}</span>
           <span style="position:absolute;right:0;top:0;bottom:0;width:30px;background:rgba(255,255,255,.24);border-left:2px solid rgba(255,255,255,.65);cursor:ew-resize;z-index:3;touch-action:none"></span>
@@ -1188,8 +1190,10 @@ FRUXA_NLE.scrubEvent = function (e) {
     if (dy > dx) return;
     if (e.cancelable) e.preventDefault();
   }
-  const r = box.getBoundingClientRect();
+  const inner = box.querySelector(".nle-timeline-inner") || box;
+  const r = inner.getBoundingClientRect();
   const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-  const ratio = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
-  this.seek(ratio * this.totalSec, true);
+  const pxPerSec = 70;
+  const sec = Math.max(0, Math.min(this.totalSec, (clientX - r.left) / pxPerSec));
+  this.seek(sec, true);
 };
