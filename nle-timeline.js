@@ -812,12 +812,21 @@ window.FRUXA_NLE = {
       return;
     }
     const t = this.tracks[this.selIdx];
-    if (!t || this.curSec <= t.start || this.curSec >= t.start + t.dur) return;
-    const firstDur = +(this.curSec - t.start).toFixed(1), secondDur = +(t.dur - firstDur).toFixed(1);
+    const cut = +this.curSec.toFixed(2);
+    if (!t || !Number.isFinite(Number(t.start)) || !Number.isFinite(Number(t.dur)) ||
+        cut <= Number(t.start) + 0.04 || cut >= Number(t.start) + Number(t.dur) - 0.04) {
+      const lbl = document.getElementById("timeLbl");
+      if (lbl) lbl.textContent = "Playhead ko selected layer ke andar rakhein";
+      return;
+    }
+    const firstDur = +(cut - Number(t.start)).toFixed(2);
+    const secondDur = +(Number(t.dur) - firstDur).toFixed(2);
+    const copy = { ...t, id: "trk_" + Date.now() + "_" + this.selIdx,
+      start: cut, dur: secondDur,
+      keyframes: JSON.parse(JSON.stringify(t.keyframes || {})) };
     t.dur = firstDur;
-    const copy = { ...t, id: "trk_" + Date.now(), start: +this.curSec.toFixed(1), dur: secondDur, keyframes: JSON.parse(JSON.stringify(t.keyframes)) };
     this.tracks.splice(this.selIdx + 1, 0, copy);
-    this.syncTimelineEnd(); this.queueSave(); this.renderTracks();
+    this.syncTimelineEnd(); this.queueSave(); this.renderTracks(); this.requestDraw();
   },
   delSelected: function () {
     if (this.selIdx < 0) return;
@@ -1202,12 +1211,8 @@ window.FRUXA_NLE = {
     e.preventDefault();
     e.stopPropagation();
     // Keep the active pointer target attached while changing layer selection.
-    // Camera and background layers are selection-only: render immediately
-    // because they do not enter the clip drag/pointer-capture lifecycle.
-    if (t.type === "cam" || t.type === "bg") {
-      this.selectLayer(index);
-      return;
-    }
+    // Every timeline layer, including camera and background, uses the same
+    // select / move / right-edge trim interaction.
     this.selectLayer(index, true);
     const liveEl = e.currentTarget;
     if (!liveEl) return;
@@ -1247,13 +1252,19 @@ window.FRUXA_NLE = {
     if (!t) return;
     if (d.pendingLongPress) {
       if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 12) {
+        // A normal finger swipe over a clip pans the timeline. A long press
+        // still picks the layer up and moves it.
         clearTimeout(d.longPressTimer);
         d.pendingLongPress = false;
-        this._clipPointer = null;
-      }
-      return;
+        d.mode = "pan";
+      } else return;
     }
     d.lastX = e.clientX;
+    if (d.mode === "pan") {
+      const panBox = document.getElementById("nleTracks");
+      if (panBox) panBox.scrollLeft = Math.max(0, d.startScroll - (e.clientX - d.startX));
+      return;
+    }
     // Keep scrolling while the pointer stays near a viewport edge, even if
     // the finger/mouse pauses there; movement is recalculated every frame.
     const scrollBox = document.getElementById("nleTracks");
@@ -1281,7 +1292,7 @@ window.FRUXA_NLE = {
       if (neededEnd > this.totalSec) {
         this.totalSec = Math.ceil(neededEnd);
         const inner = document.querySelector("#nleTracks .nle-timeline-inner");
-        if (inner) { inner.style.width = (Math.round(scrollBox.clientWidth / 2) + this.totalSec * 70) + "px"; inner.style.minWidth = inner.style.width; }
+        if (inner) { inner.style.width = (scrollBox.clientWidth + this.totalSec * 70) + "px"; inner.style.minWidth = inner.style.width; }
         const lbl = document.getElementById("timeLbl");
         if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
       }
@@ -1311,9 +1322,12 @@ window.FRUXA_NLE = {
     // Keep half a viewport of empty runway at both timeline ends.
     // This lets the fixed center playhead travel from the first frame to the
     // actual end while the user swipes the timeline left or right.
-    const timelineWidth = Math.max(300, Math.max(0, box.clientWidth - 16), this.totalSec * pxPerSec) + offsetX * 2;
+    // Exactly one viewport of centering space plus the real timeline duration.
+    // This prevents scrolling the playhead beyond the end into empty timeline.
+    const timelineWidth = Math.max(1, box.clientWidth) + Math.max(0, this.totalSec) * pxPerSec;
     const oldScroll = box.scrollLeft;
-    let html = `<div class="nle-timeline-inner" style="position:relative;width:${timelineWidth}px;min-width:${timelineWidth}px;min-height:110px;padding:4px 0;box-sizing:border-box">
+    const contentHeight = Math.max(110, this.tracks.length * 31 + (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au ? 58 : 0) + 12);
+    let html = `<div class="nle-timeline-inner" style="position:relative;width:${timelineWidth}px;min-width:${timelineWidth}px;height:${contentHeight}px;min-height:${contentHeight}px;padding:4px 0;box-sizing:border-box">
       <div id="nlePlayhead" style="position:sticky;left:50%;top:0;display:block;width:2.5px;height:110px;margin-left:-1px;margin-bottom:-110px;background:#ef4444;z-index:20;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
     if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
       const au = FRUXA_2D_AUDIO.au;
@@ -1445,7 +1459,7 @@ window.FRUXA_NLE = {
       this._timelineScrollBound = true;
     }
     this._timelineProgramScroll = true;
-    box.scrollLeft = oldScroll;
+    box.scrollLeft = Math.min(oldScroll, Math.max(0, timelineWidth - box.clientWidth));
     requestAnimationFrame(() => { this._timelineProgramScroll = false; });
   }
 };
