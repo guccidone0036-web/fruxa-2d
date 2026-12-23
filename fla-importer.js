@@ -38,8 +38,22 @@ window.FRUXA_FLA = {
         const op = node.ops[i];
         ctx.save();
         if (op.m) ctx.transform(op.m[0], op.m[1], op.m[2], op.m[3], op.m[4], op.m[5]);
-        if (op.fill && typeof op.fill === "string") {
-          ctx.fillStyle = op.fill;
+        if (op.fill) {
+          if (typeof op.fill === "string") {
+            ctx.fillStyle = op.fill;
+          } else if (op.fill.type === "gradient" && op.fill.stops && op.fill.stops.length) {
+            const gm = op.fill.matrix || [1, 0, 0, 1, 0, 0];
+            ctx.save();
+            ctx.transform(gm[0], gm[1], gm[2], gm[3], gm[4], gm[5]);
+            const grad = op.fill.kind === "radial"
+              ? ctx.createRadialGradient(0, 0, 0, 0, 0, 819.2)
+              : ctx.createLinearGradient(-819.2, 0, 819.2, 0);
+            op.fill.stops.forEach(stop => {
+              try { grad.addColorStop(Math.max(0, Math.min(1, stop.offset)), stop.color); } catch (_) {}
+            });
+            ctx.restore();
+            ctx.fillStyle = grad;
+          }
           ctx.fill(op.path, "nonzero");
           drew = true;
         }
