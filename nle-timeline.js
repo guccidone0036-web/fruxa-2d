@@ -1062,6 +1062,7 @@ window.FRUXA_NLE = {
     this.drawStageTo(cvs.getContext("2d", { alpha: false }), 1280, 720, this.curSec);
   },
   timelinePanDown: function (e) {
+    if (e.pointerType === "touch") return;
     if (e.target.closest && e.target.closest(".clip-bar")) return;
     if (e.button !== undefined && e.button !== 0) return;
     this._timelinePan = { pointerId: e.pointerId, startX: e.clientX, startScroll: e.currentTarget.scrollLeft, moved: false };
@@ -1112,9 +1113,17 @@ window.FRUXA_NLE = {
       t.start = Math.max(0, Math.min(end - minDur, d.originalStart + delta));
       t.dur = end - t.start;
     } else t.dur = Math.max(minDur, d.originalDur + delta);
+    const neededEnd = t.start + t.dur + 2;
+    if (neededEnd > this.totalSec) {
+      this.totalSec = Math.ceil(neededEnd);
+      const inner = document.querySelector("#nleTracks .nle-timeline-inner");
+      if (inner) { inner.style.width = (this.totalSec * 70) + "px"; inner.style.minWidth = inner.style.width; }
+      const lbl = document.getElementById("timeLbl");
+      if (lbl) lbl.textContent = `${this.fmtClock(this.curSec)} / ${this.fmtClock(this.totalSec)}`;
+    }
     const el = e.currentTarget;
-    el.style.left = (t.start / this.totalSec) * 100 + "%";
-    el.style.width = Math.max(0.5, (t.dur / this.totalSec) * 100) + "%";
+    el.style.left = (t.start * 70) + "px";
+    el.style.width = Math.max(12, t.dur * 70) + "px";
   },
   clipPointerUp: function (e) {
     const d = this._clipPointer;
