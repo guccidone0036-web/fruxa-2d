@@ -56,6 +56,7 @@ window.FRUXA_FLA = {
     for (let i = 0; i < node.ops.length; i++) {
       const op = node.ops[i];
       ctx.save();
+      try {
       if (op.m) ctx.transform(op.m[0], op.m[1], op.m[2], op.m[3], op.m[4], op.m[5]);
       if (op.fill) {
         if (typeof op.fill === "string") {
@@ -84,7 +85,11 @@ window.FRUXA_FLA = {
         ctx.stroke(op.path);
         drew = true;
       }
-      ctx.restore();
+      } catch (e) {
+        // Keep rendering other FLA artwork if one element is unsupported.
+      } finally {
+        ctx.restore();
+      }
     }
 
     for (let i = 0; i < node.insts.length; i++) {
@@ -94,6 +99,7 @@ window.FRUXA_FLA = {
         mat = FRUXA_FLA_PARSER.lerpMat(ins.m, node.nextInsts[i].m, t);
       }
       ctx.save();
+      try {
       if (ins.alpha !== undefined && ins.alpha < 1) ctx.globalAlpha *= ins.alpha;
       if (mat) ctx.transform(mat[0], mat[1], mat[2], mat[3], mat[4], mat[5]);
       if (ins.shadow) {
@@ -115,7 +121,11 @@ window.FRUXA_FLA = {
           if (this.renderTimelineAt(sym, Math.max(0, childF), rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth + 1)) drew = true;
         }
       }
-      ctx.restore();
+      } catch (e) {
+        // Keep rendering other FLA artwork if one element is unsupported.
+      } finally {
+        ctx.restore();
+      }
     }
     return drew;
   },
