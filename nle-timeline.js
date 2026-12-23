@@ -1088,11 +1088,16 @@ window.FRUXA_NLE = {
     e.preventDefault();
     e.stopPropagation();
     // Keep the active pointer target attached while changing layer selection.
+    // Camera and background layers are selection-only: render immediately
+    // because they do not enter the clip drag/pointer-capture lifecycle.
+    if (t.type === "cam" || t.type === "bg") {
+      this.selectLayer(index);
+      return;
+    }
     this.selectLayer(index, true);
     const liveEl = e.currentTarget;
     if (!liveEl) return;
     liveEl.style.border = "2.5px solid #fde047";
-    if (t.type === "cam" || t.type === "bg") return;
     const rect = liveEl.getBoundingClientRect();
     const edge = Math.min(34, Math.max(18, rect.width * 0.16));
     const localX = e.clientX - rect.left;
