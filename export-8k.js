@@ -51,7 +51,7 @@ window.FRUXA_2D_EXPORT = {
     this.updateEst();
   },
   setFps: function (f, el) {
-    this.fps = f;
+    this.fps = 30;
     document.querySelectorAll(".exp-fps").forEach(b => b.classList.remove("act"));
     if (el) el.classList.add("act");
     this.updateEst();
@@ -82,7 +82,7 @@ window.FRUXA_2D_EXPORT = {
   },
   startRender: async function () {
     this.cancelled = false;
-    const w = this.resW, h = this.resH, fps = this.fps, bps = Math.round(this.mbps * 1000000);
+    const w = this.resW, h = this.resH, fps = 30, bps = Math.round(Math.min(100, Math.max(10, this.mbps)) * 1000000);
     const activeDur = FRUXA_NLE.getActiveEnd();
     document.getElementById("expSetupBox").style.display = "none";
     document.getElementById("expProgBox").style.display = "block";
@@ -94,25 +94,29 @@ window.FRUXA_2D_EXPORT = {
 
     const stream = off.captureStream(fps);
     const h264Mimes = [
-      "video/mp4;codecs=h264",
+      "video/mp4;codecs=avc1.640028",
       "video/mp4;codecs=avc1",
-      "video/mp4",
-      "video/webm;codecs=h264",
-      "video/webm"
+      "video/mp4"
     ];
-    const mime = h264Mimes.find(m => MediaRecorder.isTypeSupported(m)) || "video/webm";
+    const mime = h264Mimes.find(m => MediaRecorder.isTypeSupported(m));
+    if (!mime) {
+      stream.getTracks().forEach(t => t.stop());
+      document.getElementById("expModal").style.display = "none";
+      alert("Is browser mein MP4 H.264 export support nahi hai. H.264 support wale browser/device par try karein.");
+      return;
+    }
     const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bps });
     this.rec = rec;
     const chunks = [];
     rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
       if (this.cancelled) return;
-      const rawBlob = new Blob(chunks, { type: "video/mp4" });
+      const rawBlob = new Blob(chunks, { type: mime });
       const finalBlob = await this.patchDurationHeader(rawBlob, activeDur);
       document.getElementById("expModal").style.display = "none";
       const a = document.createElement("a");
       a.href = URL.createObjectURL(finalBlob);
-      a.download = `fruxa-2d-${h}p-${this.mbps}mbps.mp4`;
+      a.download = `fruxa-2d-${h}p-${Math.min(100, this.mbps)}mbps.mp4`;
       a.click();
     };
 
