@@ -147,9 +147,15 @@ window.FRUXA_FLA = {
   },
 
   computeAutoBox: function (mainTl) {
-    const sw = (mainTl && mainTl.stageW) ? mainTl.stageW : 1920;
-    const sh = (mainTl && mainTl.stageH) ? mainTl.stageH : 1080;
-    return { ox: -(sw / 2), oy: -(sh / 2), sc: 650 / Math.max(sw, sh) };
+    let sw = (mainTl && mainTl.stageW) ? mainTl.stageW : 1920;
+    let sh = (mainTl && mainTl.stageH) ? mainTl.stageH : 1080;
+    // Some XFL documents store stage dimensions in twips while shape coordinates
+    // are already converted to pixels by the parser. Normalize only oversized values.
+    if (sw > 10000) sw /= 20;
+    if (sh > 10000) sh /= 20;
+    sw = Math.max(1, sw); sh = Math.max(1, sh);
+    const fit = 650 / Math.max(sw, sh);
+    return { ox: -(sw / 2), oy: -(sh / 2), sc: fit };
   },
 
   setLoaderUi: function (pct, txt, showPreview) {
