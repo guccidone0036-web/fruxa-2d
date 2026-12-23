@@ -1313,7 +1313,7 @@ window.FRUXA_NLE = {
     // actual end while the user swipes the timeline left or right.
     const timelineWidth = Math.max(300, Math.max(0, box.clientWidth - 16), this.totalSec * pxPerSec) + offsetX * 2;
     const oldScroll = box.scrollLeft;
-    let html = `<div class="nle-timeline-inner" style="position:relative;width:${timelineWidth}px;min-width:${timelineWidth}px;min-height:${Math.max(110, ((window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO._timelineCuts ? FRUXA_2D_AUDIO._timelineCuts.length + 1 : 1) * 54) + 8)}px;padding:4px 0;box-sizing:border-box">
+    let html = `<div class="nle-timeline-inner" style="position:relative;width:${timelineWidth}px;min-width:${timelineWidth}px;min-height:110px;padding:4px 0;box-sizing:border-box">
       <div id="nlePlayhead" style="position:sticky;left:50%;top:0;display:block;width:2.5px;height:110px;margin-left:-1px;margin-bottom:-110px;background:#ef4444;z-index:20;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
     if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
       const au = FRUXA_2D_AUDIO.au;
@@ -1349,7 +1349,7 @@ window.FRUXA_NLE = {
           const amp = v < 0.006 ? 2 : Math.max(3,Math.min(44,Math.round(Math.sqrt(v)*48)));
           return `<i style="display:block;flex:1;min-width:1px;max-width:3px;height:${amp}px;background:${v < 0.006 ? "rgba(220,252,247,.24)" : "rgba(204,251,241,.98)"};border-radius:2px"></i>`;
         }).join("");
-        html += `<div class="clip-bar audio-clip-bar" onclick="FRUXA_2D_AUDIO.toggleTimelineSelect()" style="height:50px;width:${segWidth}px;left:${offsetX + Math.round(segStart * pxPerSec)}px;top:${si * 54}px;box-sizing:border-box;position:absolute;background:linear-gradient(90deg,#0f9f91,#0d9488);border:${audioSelected ? "2.5px solid #fde047" : "1px solid #2dd4bf"};border-radius:5px;padding:3px 7px;overflow:hidden;cursor:pointer;touch-action:pan-y;user-select:none">
+        html += `<div class="clip-bar audio-clip-bar" onclick="FRUXA_2D_AUDIO.toggleTimelineSelect()" style="height:50px;width:${segWidth}px;left:${offsetX + Math.round(segStart * pxPerSec)}px;top:0;box-sizing:border-box;position:absolute;background:linear-gradient(90deg,#0f9f91,#0d9488);border:${audioSelected ? "2.5px solid #fde047" : "1px solid #2dd4bf"};border-radius:5px;padding:3px 7px;overflow:hidden;cursor:pointer;touch-action:pan-y;user-select:none">
           <div style="position:absolute;inset:0;display:flex;align-items:center;gap:1px;padding:3px 7px;pointer-events:none">${segBars}</div>
           <span style="position:relative;z-index:1;font-size:9px;font-weight:800;color:#fff;text-shadow:0 1px 3px #3b0764;white-space:nowrap;overflow:hidden;pointer-events:none">${si===0?String(name).replace(/[&<>"]/g,""):"✂ "+String(name).replace(/[&<>"]/g,"")}</span>
         </div>`;
