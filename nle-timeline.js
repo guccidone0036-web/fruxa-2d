@@ -1288,9 +1288,9 @@ window.FRUXA_NLE = {
         t.start = Math.max(0, Math.min(end - minDur, d.originalStart + delta));
         t.dur = end - t.start;
       } else t.dur = Math.max(minDur, d.originalDur + delta);
-      const neededEnd = t.start + t.dur + 2;
+      const neededEnd = t.start + t.dur;
       if (neededEnd > this.totalSec) {
-        this.totalSec = Math.ceil(neededEnd);
+        this.totalSec = Math.ceil(neededEnd * 10) / 10;
         const inner = document.querySelector("#nleTracks .nle-timeline-inner");
         if (inner) { inner.style.width = (scrollBox.clientWidth + this.totalSec * 70) + "px"; inner.style.minWidth = inner.style.width; }
         const lbl = document.getElementById("timeLbl");
