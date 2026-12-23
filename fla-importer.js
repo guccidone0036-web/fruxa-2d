@@ -22,6 +22,18 @@ window.FRUXA_FLA = {
     return parsed;
   },
 
+  renderAnySymbol: function (localF, rawXmlMap, symCache, symIndex, bitmapsMap, ctx) {
+    // Some Animate exports keep the visible character in a library symbol
+    // while the document root timeline has no drawable content.
+    for (const key of Object.keys(rawXmlMap || {})) {
+      try {
+        const sym = this.resolveSym(key, rawXmlMap, symCache, symIndex);
+        if (sym && this.renderTimelineAt(sym, localF, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, 0)) return true;
+      } catch (e) {}
+    }
+    return false;
+  },
+
   renderLayerFrame: function (layer, localF, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth) {
     const curF = layer.frames.find(x => localF >= x.s && localF < x.s + x.d);
     if (!curF) return false;
@@ -190,11 +202,31 @@ window.FRUXA_FLA = {
     const box = this.computeAutoBox(mainTl);
     const livePlayer = { isLiveFla: true, maxF: animLen, persistData: data,
       drawAt: (c, localF, iw, ih) => {
-        c.save(); const k = (iw / 650) * box.sc; c.scale(k, k); c.translate(box.ox, box.oy);
-        let drew = mainTl ? this.renderTimelineAt(mainTl, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0) : false;
-        if (!drew && firstSymKey) { const fs = this.resolveSym(firstSymKey, rawXmlMap, symCache, symIndex); if (fs) drew = this.renderTimelineAt(fs, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0); }
-        if (!drew && rawImgs.length) { const im = rawImgs[Math.floor(localF / 3) % rawImgs.length]; if (im && im.complete && im.naturalWidth) c.drawImage(im, -300, -300, 600, 600); }
-        c.restore();
+        c.save();
+
+        try {
+
+          const k = (iw / 650) * box.sc;
+
+          c.scale(k, k);
+
+          c.translate(box.ox, box.oy);
+
+          let drew = false;
+
+          try { drew = !!(mainTl && this.renderTimelineAt(mainTl, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0)); } catch (e) {}
+
+          if (!drew) drew = this.renderAnySymbol(localF, rawXmlMap, symCache, symIndex, bitmapsMap, c);
+
+          if (!drew && rawImgs.length) {
+
+            const im = rawImgs[Math.floor(localF / 3) % rawImgs.length];
+
+            if (im && im.complete && im.naturalWidth > 0) c.drawImage(im, -300, -300, 600, 600);
+
+          }
+
+        } finally { c.restore(); }
       }
     };
     const thumb = new Image(); thumb.src = data.thumbSrc || "";
@@ -284,11 +316,31 @@ window.FRUXA_FLA = {
         const livePlayer = {
           isLiveFla: true, maxF: animLen, persistData,
           drawAt: (c, localF, iw, ih) => {
-            c.save(); const k = (iw / 650) * box.sc; c.scale(k, k); c.translate(box.ox, box.oy);
-            let drew = mainTl ? this.renderTimelineAt(mainTl, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0) : false;
-            if (!drew && firstSymKey) { const fs = this.resolveSym(firstSymKey, rawXmlMap, symCache, symIndex); if (fs) drew = this.renderTimelineAt(fs, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0); }
-            if (!drew && rawImgs.length) { const im = rawImgs[Math.floor(localF / 3) % rawImgs.length]; if (im && im.complete && im.naturalWidth > 0) c.drawImage(im, -300, -300, 600, 600); }
-            c.restore();
+            c.save();
+
+            try {
+
+              const k = (iw / 650) * box.sc;
+
+              c.scale(k, k);
+
+              c.translate(box.ox, box.oy);
+
+              let drew = false;
+
+              try { drew = !!(mainTl && this.renderTimelineAt(mainTl, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0)); } catch (e) {}
+
+              if (!drew) drew = this.renderAnySymbol(localF, rawXmlMap, symCache, symIndex, bitmapsMap, c);
+
+              if (!drew && rawImgs.length) {
+
+                const im = rawImgs[Math.floor(localF / 3) % rawImgs.length];
+
+                if (im && im.complete && im.naturalWidth > 0) c.drawImage(im, -300, -300, 600, 600);
+
+              }
+
+            } finally { c.restore(); }
           }
         };
 
