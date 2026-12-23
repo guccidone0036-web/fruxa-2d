@@ -34,6 +34,17 @@ window.FRUXA_FLA = {
     return false;
   },
 
+  resolveBitmap: function (ref, bitmapsMap) {
+    const clean = String(ref || "").replace(/\\/g, "/").replace(/^\/+/, "");
+    const base = clean.split("/").pop();
+    const stem = base.replace(/\.[^.]+$/, "");
+    const keys = [clean, base, clean.toLowerCase(), base.toLowerCase(), stem, stem.toLowerCase()];
+    for (const key of keys) if (bitmapsMap[key]) return bitmapsMap[key];
+    const lowerStem = stem.toLowerCase();
+    const found = Object.keys(bitmapsMap).find(key => key.toLowerCase().replace(/\.[^.]+$/, "").split("/").pop() === lowerStem);
+    return found ? bitmapsMap[found] : null;
+  },
+
   renderLayerFrame: function (layer, localF, rawXmlMap, symCache, symIndex, bitmapsMap, ctx, depth) {
     const curF = layer.frames.find(x => localF >= x.s && localF < x.s + x.d);
     if (!curF) return false;
@@ -92,11 +103,7 @@ window.FRUXA_FLA = {
         ctx.shadowOffsetY = ins.shadow.y;
       }
       if (ins.isBmp) {
-        const bitmapRef = String(ins.ref || "").replace(/^\/+/, "");
-        const bitmapBase = bitmapRef.split("/").pop();
-        const im = bitmapsMap[bitmapRef] || bitmapsMap[bitmapBase] ||
-          bitmapsMap[bitmapRef.toLowerCase()] || bitmapsMap[bitmapBase.toLowerCase()] ||
-          Object.keys(bitmapsMap).reduce((found, key) => found || (key.toLowerCase() === bitmapBase.toLowerCase() ? bitmapsMap[key] : null), null);
+        const im = this.resolveBitmap(ins.ref, bitmapsMap);
         if (im && im.complete && im.naturalWidth > 0) {
           ctx.drawImage(im, 0, 0);
           drew = true;
@@ -276,8 +283,10 @@ window.FRUXA_FLA = {
             const im = new Image();
             im.src = URL.createObjectURL(new Blob(new Array(val), { type: mime }));
             const shortName = path.split("/").pop();
+            const bitmapBase = shortName.replace(/\.[^.]+$/, "");
             bitmapsMap[path] = im; bitmapsMap[shortName] = im;
             bitmapsMap[path.toLowerCase()] = im; bitmapsMap[shortName.toLowerCase()] = im;
+            bitmapsMap[bitmapBase] = im; bitmapsMap[bitmapBase.toLowerCase()] = im;
             rawImgs.push(im);
           }
         }
