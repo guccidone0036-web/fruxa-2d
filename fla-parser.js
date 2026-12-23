@@ -23,8 +23,8 @@ window.FRUXA_FLA_PARSER = {
       const locOff = dv.getUint32(ptr + 42, true);
       const name = dec.decode(u8.subarray(ptr + 46, ptr + 46 + nameLen));
       ptr += 46 + nameLen + extraLen + commLen;
-      if (name.endsWith("/") || /^bin\//i.test(name)) continue;
-      if (!/(DOMDocument\.xml$|LIBRARY\/.*\.xml$|\.(png|jpg|jpeg|webp|gif|svg))$/i.test(name)) continue;
+      if (name.endsWith("/")) continue;
+      if (!/(DOMDocument\.xml$|LIBRARY\/.*\.xml$|\.(png|jpg|jpeg|webp|gif|svg|bmp|tif|tiff))$/i.test(name)) continue;
       if (locOff + 30 > u8.length) continue;
       const lNameLen = dv.getUint16(locOff + 26, true);
       const lExtraLen = dv.getUint16(locOff + 28, true);
