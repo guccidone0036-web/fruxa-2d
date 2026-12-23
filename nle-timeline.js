@@ -1182,30 +1182,47 @@ window.FRUXA_NLE = {
       <div id="nlePlayhead" style="position:absolute;top:0;bottom:0;left:${playheadX}px;width:2.5px;background:#ef4444;z-index:5;pointer-events:none"><div style="width:10px;height:10px;background:#ef4444;border-radius:50%;margin-left:-3.8px"></div></div>`;
     if (window.FRUXA_2D_AUDIO && FRUXA_2D_AUDIO.au) {
       const au = FRUXA_2D_AUDIO.au;
-      const src = au.src || "";
+      const src = au.currentSrc || au.src || "";
       const peaks = FRUXA_2D_AUDIO._visualPeaks;
       const ready = FRUXA_2D_AUDIO._visualPeaksSrc === src && Array.isArray(peaks) && peaks.length;
       const bars = ready
-        ? peaks.map((v, n) => `<i style="display:block;flex:1;min-width:1px;height:${Math.max(2,Math.round(v*23))}px;background:rgba(233,213,255,.9);border-radius:2px"></i>`).join("")
-        : Array.from({length:100},()=>'<i style="display:block;flex:1;min-width:1px;height:3px;background:rgba(233,213,255,.35);border-radius:2px"></i>').join("");
-      const name = (FRUXA_2D_AUDIO.tracks[FRUXA_2D_AUDIO.tracks.findIndex(t => t.url === src)] || {}).name || "Voice / Music";
-      html += `<div style="height:34px;position:relative;background:linear-gradient(90deg,#581c87,#7e22ce);border:1px solid #c084fc;border-radius:8px;margin-bottom:4px;padding:3px 7px;overflow:hidden">
-        <div style="position:absolute;inset:0;display:flex;align-items:center;gap:1px;padding:4px 7px;opacity:.95;pointer-events:none">${bars}</div>
-        <span style="position:relative;z-index:1;font-size:9px;font-weight:800;color:#fff;text-shadow:0 1px 3px #3b0764;white-space:nowrap;overflow:hidden">${name.replace(/[&<>"]/g,"")}</span>
+        ? peaks.map(v => {
+            const amp = v < 0.012 ? 1 : Math.max(2, Math.min(25, Math.round(Math.sqrt(v) * 25)));
+            return `<i style="display:block;flex:1;min-width:1px;height:${amp}px;background:${v < 0.012 ? "rgba(233,213,255,.22)" : "rgba(245,230,255,.96)"};border-radius:2px;box-shadow:0 0 2px rgba(255,255,255,.3)"></i>`;
+          }).join("")
+        : Array.from({length:140},()=>'<i style="display:block;flex:1;min-width:1px;height:2px;background:rgba(233,213,255,.25);border-radius:2px"></i>').join("");
+      const track = (FRUXA_2D_AUDIO.tracks || []).find(t => t.url === src || t.url === au.src || t.url === au.currentSrc);
+      const name = track && track.name ? track.name : "Voice / Music";
+      const audioWidth = Math.max(120, Math.min(timelineWidth, (isFinite(au.duration) && au.duration > 0 ? au.duration : this.totalSec) * pxPerSec));
+      html += `<div style="height:38px;width:${audioWidth}px;box-sizing:border-box;position:relative;background:linear-gradient(90deg,#581c87,#7e22ce);border:1px solid #c084fc;border-radius:8px;margin-bottom:4px;padding:3px 7px;overflow:hidden">
+        <div style="position:absolute;inset:0;display:flex;align-items:center;gap:1px;padding:3px 7px;pointer-events:none">${bars}</div>
+        <span style="position:relative;z-index:1;font-size:9px;font-weight:800;color:#fff;text-shadow:0 1px 3px #3b0764;white-space:nowrap;overflow:hidden">${String(name).replace(/[&<>"]/g,"")}</span>
       </div>`;
       if (!ready && src && FRUXA_2D_AUDIO._visualPeaksSrc !== src && !FRUXA_2D_AUDIO._visualPeaksLoading) {
         FRUXA_2D_AUDIO._visualPeaksLoading = true;
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) fetch(src).then(res=>res.arrayBuffer()).then(buf=>{
-          const ctx = new AudioCtx();
-          return ctx.decodeAudioData(buf).then(decoded=>{
-            const data = decoded.getChannelData(0), count=100, step=Math.max(1,Math.floor(data.length/count)), result=[];
-            for(let i=0;i<count;i++){let peak=0;for(let j=i*step;j<Math.min(data.length,(i+1)*step);j++)peak=Math.max(peak,Math.abs(data[j]));result.push(peak);}
-            FRUXA_2D_AUDIO._visualPeaks=result;
-            FRUXA_2D_AUDIO._visualPeaksSrc=src;
-            return ctx.close();
-          });
-        }).catch(()=>{}).finally(()=>{FRUXA_2D_AUDIO._visualPeaksLoading=false;if(FRUXA_2D_AUDIO.au&&FRUXA_2D_AUDIO.au.src===src)this.renderTracks();});
+        if (AudioCtx) {
+          fetch(src).then(res => { if (!res.ok) throw new Error("Audio fetch failed"); return res.arrayBuffer(); })
+            .then(buf => {
+              const ctx = new AudioCtx();
+              return ctx.decodeAudioData(buf).then(decoded => {
+                const data = decoded.getChannelData(0), count = Math.max(140, Math.min(1200, Math.ceil(audioWidth / 3))), step = Math.max(1, Math.floor(data.length / count)), result = [];
+                for (let i = 0; i < count; i++) {
+                  let peak = 0;
+                  const from = i * step, to = Math.min(data.length, (i + 1) * step);
+                  for (let j = from; j < to; j++) peak = Math.max(peak, Math.abs(data[j]));
+                  result.push(peak);
+                }
+                FRUXA_2D_AUDIO._visualPeaks = result;
+                FRUXA_2D_AUDIO._visualPeaksSrc = src;
+                return ctx.close();
+              });
+            }).catch(() => {})
+            .finally(() => {
+              FRUXA_2D_AUDIO._visualPeaksLoading = false;
+              if (FRUXA_2D_AUDIO.au && (FRUXA_2D_AUDIO.au.currentSrc || FRUXA_2D_AUDIO.au.src) === src) this.renderTracks();
+            });
+        } else FRUXA_2D_AUDIO._visualPeaksLoading = false;
       }
     }
     for (let i = this.tracks.length - 1; i >= 0; i--) {
@@ -1243,7 +1260,7 @@ window.FRUXA_NLE = {
       }).join("");
       html += `<div style="height:26px;position:relative;margin-bottom:5px">${kDots}
               <div class="clip-bar" data-layer-index="${i}" onpointerdown="FRUXA_NLE.clipPointerDown(event,${i})" onpointermove="FRUXA_NLE.clipPointerMove(event)" onpointerup="FRUXA_NLE.clipPointerUp(event)" onpointercancel="FRUXA_NLE.clipPointerUp(event)" style="position:absolute;left:${left}px;width:${width}px;height:100%;background:${bg};border:${bdr};border-radius:8px;padding:3px 12px;font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;cursor:grab;z-index:2;box-sizing:border-box;touch-action:none;user-select:none">
-          ${layerPreview ? `<img src="${layerPreview}" alt="" draggable="false" style="position:absolute;left:30px;top:2px;bottom:2px;width:54px;height:calc(100% - 4px);object-fit:cover;border-radius:4px;opacity:.95;pointer-events:none;border:1px solid rgba(255,255,255,.5)">` : ""}
+          ${layerPreview ? `<span aria-hidden="true" style="position:absolute;left:30px;right:30px;top:2px;bottom:2px;background-image:url("${layerPreview}");background-repeat:repeat-x;background-size:54px 100%;background-position:left center;opacity:.95;pointer-events:none;border-radius:4px"></span>` : ""}
           <span style="position:absolute;left:0;top:0;bottom:0;width:30px;background:rgba(255,255,255,.24);border-right:2px solid rgba(255,255,255,.65);cursor:ew-resize;z-index:3;touch-action:none"></span>
           <span style="display:block;padding:0 22px 0 ${layerPreview ? "58px" : "22px"};overflow:hidden;text-overflow:ellipsis;position:relative;z-index:1;text-shadow:0 1px 2px #000">${t.label}</span>
           <span style="position:absolute;right:0;top:0;bottom:0;width:30px;background:rgba(255,255,255,.24);border-left:2px solid rgba(255,255,255,.65);cursor:ew-resize;z-index:3;touch-action:none"></span>
