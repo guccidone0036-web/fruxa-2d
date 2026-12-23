@@ -206,8 +206,21 @@ window.FRUXA_FLA_PARSER = {
 
     // Animate/FLA edge coordinates can differ slightly after twip conversion.
     // Join nearby endpoints so tiny export-rounding gaps do not leave holes in filled body shapes.
-    const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= 10;
-    const reversed = seg => seg.slice().reverse();
+    // Join only genuinely matching endpoints. A 10px tolerance merged
+    // nearby tiny details (eyes, fingers, ornaments) into unrelated paths.
+    const samePoint = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= 0.35;
+    const reversed = seg => {
+      const out = seg.slice().reverse().map(p => ({ x: p.x, y: p.y }));
+      for (let i = 1; i < out.length; i++) {
+        const control = seg[seg.length - i];
+        if (control && control.q) {
+          out[i].q = true;
+          out[i].qx = control.qx;
+          out[i].qy = control.qy;
+        }
+      }
+      return out;
+    };
     Object.keys(fillSegs).forEach(fId => {
       const fDef = fills[fId];
       if (!fDef || fDef === "rgba(0,0,0,0)") return;
@@ -224,6 +237,7 @@ window.FRUXA_FLA_PARSER = {
           for (let j = 0; j < segs.length; j++) {
             if (used[j]) continue;
             const candidate = segs[j];
+            const head = chain[0];
             if (samePoint(candidate[0], tail)) {
               used[j] = 1;
               chain.push(...candidate.slice(1));
@@ -232,8 +246,19 @@ window.FRUXA_FLA_PARSER = {
             }
             if (samePoint(candidate[candidate.length - 1], tail)) {
               used[j] = 1;
-              const rev = reversed(candidate);
-              chain.push(...rev.slice(1));
+              chain.push(...reversed(candidate).slice(1));
+              moved = true;
+              break;
+            }
+            if (samePoint(candidate[candidate.length - 1], head)) {
+              used[j] = 1;
+              chain = candidate.slice(0, -1).concat(chain);
+              moved = true;
+              break;
+            }
+            if (samePoint(candidate[0], head)) {
+              used[j] = 1;
+              chain = reversed(candidate).slice(0, -1).concat(chain);
               moved = true;
               break;
             }
