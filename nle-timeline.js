@@ -608,17 +608,21 @@ window.FRUXA_NLE = {
       const top = sel.y - baseY * ct, bottom = sel.y + baseY * cb;
       if (cropOpen) {
         const midX = (left + right) / 2, midY = (top + bottom) / 2;
-        // Four corner handles only. Their positions are not clamped to the stage,
-        // so a crop edge can be pulled beyond the canvas.
+        // Eight independent crop handles: each edge can be dragged by itself,
+        // while corner handles adjust both adjoining edges. No stage/image bounds.
         const handles = [
-          ["cropTopLeft", left, top, right, bottom],
-          ["cropTopRight", right, top, left, bottom],
-          ["cropBottomLeft", left, bottom, right, top],
-          ["cropBottomRight", right, bottom, left, top]
+          ["cropTopLeft", left, top, right, bottom, "xy"],
+          ["cropTop", midX, top, 0, bottom, "y"],
+          ["cropTopRight", right, top, left, bottom, "xy"],
+          ["cropRight", right, midY, left, 0, "x"],
+          ["cropBottomRight", right, bottom, left, top, "xy"],
+          ["cropBottom", midX, bottom, 0, top, "y"],
+          ["cropBottomLeft", left, bottom, right, top, "xy"],
+          ["cropLeft", left, midY, right, 0, "x"]
         ];
-        for (const [kind, hx, hy, anchorX, anchorY] of handles) if (Math.hypot(sx-hx, sy-hy) < 135) {
-          this.dragInfo = { kind, sx, sy, baseX, baseY, anchorX, anchorY };
-          // Pointer capture keeps the drag alive outside the canvas on touch and mouse.
+        const hitRadius = Math.max(38, 18 * 1920 / Math.max(1, r.width));
+        for (const [kind, hx, hy, anchorX, anchorY, axes] of handles) if (Math.hypot(sx-hx, sy-hy) < hitRadius) {
+          this.dragInfo = { kind, sx, sy, baseX, baseY, anchorX, anchorY, axes };
           if (e.pointerId != null && cvs.setPointerCapture) {
             try { cvs.setPointerCapture(e.pointerId); } catch (err) {}
           }
@@ -667,16 +671,20 @@ window.FRUXA_NLE = {
       const sl = document.getElementById("sizeSl");
       if (sl) sl.value = Math.min(4, sel.scale);
     } else if (d.kind.startsWith("crop")) {
-      const bx = d.baseX, by = d.baseY;
+      const bx = d.baseX, by = d.baseY, minExtent = 0.000001;
       sel.cropMask = "manual";
-      // The opposite corner stays anchored. If the dragged corner crosses it,
-      // the left/right and top/bottom extents swap automatically instead of stopping.
-      const minX = Math.min(sx, d.anchorX), maxX = Math.max(sx, d.anchorX);
-      const minY = Math.min(sy, d.anchorY), maxY = Math.max(sy, d.anchorY);
-      sel.cropL = Math.max(0.001, +((sel.x - minX) / bx).toFixed(3));
-      sel.cropR = Math.max(0.001, +((maxX - sel.x) / bx).toFixed(3));
-      sel.cropT = Math.max(0.001, +((sel.y - minY) / by).toFixed(3));
-      sel.cropB = Math.max(0.001, +((maxY - sel.y) / by).toFixed(3));
+      // Update only the edge(s) controlled by this handle. Crossovers are allowed
+      // and automatically swap the active side; sub-pixel crop sizes are supported.
+      if (d.axes.includes("x")) {
+        const minX = Math.min(sx, d.anchorX), maxX = Math.max(sx, d.anchorX);
+        sel.cropL = Math.max(minExtent, (sel.x - minX) / bx);
+        sel.cropR = Math.max(minExtent, (maxX - sel.x) / bx);
+      }
+      if (d.axes.includes("y")) {
+        const minY = Math.min(sy, d.anchorY), maxY = Math.max(sy, d.anchorY);
+        sel.cropT = Math.max(minExtent, (sel.y - minY) / by);
+        sel.cropB = Math.max(minExtent, (maxY - sel.y) / by);
+      }
       sel.cropW = (sel.cropL + sel.cropR) / 2;
       sel.cropH = (sel.cropT + sel.cropB) / 2;
     } else if (d.kind === "camMove") {
@@ -1215,13 +1223,13 @@ window.FRUXA_NLE = {
         c.strokeRect(left, upper, right-left, lower-upper); c.setLineDash([]);
         c.fillStyle = "#fde047";
         const handles = [
-          [left,upper,"↖"],
-          [right,upper,"↗"],
-          [left,lower,"↙"],
-          [right,lower,"↘"]
+          [left,upper,"↖"], [(left+right)/2,upper,"↕"], [right,upper,"↗"],
+          [right,(upper+lower)/2,"↔"], [right,lower,"↘"], [(left+right)/2,lower,"↕"],
+          [left,lower,"↙"], [left,(upper+lower)/2,"↔"]
         ];
-        handles.forEach(([hx,hy])=>{c.beginPath();c.arc(hx,hy,22,0,Math.PI*2);c.fill();});
-        c.fillStyle = "#020617"; c.font = "bold 22px system-ui"; c.textAlign = "center"; c.textBaseline = "middle";
+        const radius = Math.max(7, Math.min(22, 1920 / Math.max(1, cvs.width) * 7));
+        handles.forEach(([hx,hy])=>{c.beginPath();c.arc(hx,hy,radius,0,Math.PI*2);c.fill();});
+        c.fillStyle = "#020617"; c.font = "bold 18px system-ui"; c.textAlign = "center"; c.textBaseline = "middle";
         handles.forEach(([hx,hy,symbol])=>c.fillText(symbol,hx,hy));
         c.restore();
       }
