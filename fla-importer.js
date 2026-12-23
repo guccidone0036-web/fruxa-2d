@@ -147,10 +147,8 @@ window.FRUXA_FLA = {
   },
 
   computeAutoBox: function (mainTl) {
-    // XFL DOMDocument width/height are already pixels; only shape edge
-    // coordinates are twips and are converted by parseTwip().
-    const sw = Math.max(1, (mainTl && mainTl.stageW) ? mainTl.stageW : 1920);
-    const sh = Math.max(1, (mainTl && mainTl.stageH) ? mainTl.stageH : 1080);
+    const sw = (mainTl && mainTl.stageW) ? mainTl.stageW : 1920;
+    const sh = (mainTl && mainTl.stageH) ? mainTl.stageH : 1080;
     return { ox: -(sw / 2), oy: -(sh / 2), sc: 650 / Math.max(sw, sh) };
   },
 
@@ -192,12 +190,12 @@ window.FRUXA_FLA = {
     const box = this.computeAutoBox(mainTl);
     const livePlayer = { isLiveFla: true, maxF: animLen, persistData: data,
       drawAt: (c, localF, iw, ih) => {
-            c.save(); const k = (iw / 650) * box.sc; c.scale(k, k); c.translate(box.ox, box.oy);
-            let drew = mainTl ? this.renderTimelineAt(mainTl, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0) : false;
-            if (!drew && firstSymKey) { const fs = this.resolveSym(firstSymKey, rawXmlMap, symCache, symIndex); if (fs) drew = this.renderTimelineAt(fs, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0); }
-            if (!drew && rawImgs.length) { const im = rawImgs[Math.floor(localF / 3) % rawImgs.length]; if (im && im.complete && im.naturalWidth > 0) c.drawImage(im, -300, -300, 600, 600); }
-            c.restore();
-          }
+        c.save(); const k = (iw / 650) * box.sc; c.scale(k, k); c.translate(box.ox, box.oy);
+        let drew = mainTl ? this.renderTimelineAt(mainTl, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0) : false;
+        if (!drew && firstSymKey) { const fs = this.resolveSym(firstSymKey, rawXmlMap, symCache, symIndex); if (fs) drew = this.renderTimelineAt(fs, localF, rawXmlMap, symCache, symIndex, bitmapsMap, c, 0); }
+        if (!drew && rawImgs.length) { const im = rawImgs[Math.floor(localF / 3) % rawImgs.length]; if (im && im.complete && im.naturalWidth) c.drawImage(im, -300, -300, 600, 600); }
+        c.restore();
+      }
     };
     const thumb = new Image(); thumb.src = data.thumbSrc || "";
     return { name: label || data.name || "FLA Character", img: thumb, liveFla: livePlayer, animFrames: [], frames: Math.max(60, animLen) };
